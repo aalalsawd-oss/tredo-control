@@ -81,6 +81,100 @@ svg text{fill:var(--mute);font-family:var(--f-num);font-size:10px}
 html{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0}
 img{max-width:100%}[hidden]{display:none!important}
+
+/* TREDO visual refresh v1 — presentation-only; preserves existing markup, IDs, data and behavior. */
+:root{
+  --bg:#080d18;--panel:rgba(17,26,45,.78);--ink:#edf4ff;--ink2:#b5c4dc;--mute:#8294b2;--line:rgba(145,170,210,.16);
+  --accent:#55e6f2;--accent-ink:#06131b;--accent-soft:rgba(85,230,242,.13);
+  --up:#4adea2;--up-soft:rgba(74,222,162,.13);--down:#ff7189;--down-soft:rgba(255,113,137,.13);--wait:#a78bfa;--wait-soft:rgba(167,139,250,.15);
+  color-scheme:dark;
+}
+:root[data-theme="light"]{
+  --bg:#f2f6fc;--panel:rgba(255,255,255,.88);--ink:#101c32;--ink2:#42516a;--mute:#71809a;--line:rgba(70,95,135,.16);
+  --accent:#087f9a;--accent-ink:#fff;--accent-soft:rgba(8,127,154,.1);
+  --up:#13804f;--up-soft:#e2f4ea;--down:#c23b3b;--down-soft:#fbe6e6;--wait:#5b55c8;--wait-soft:#ecebff;color-scheme:light;
+}
+html{background:var(--bg);scroll-behavior:smooth}
+body{
+  min-height:100vh;background:
+    radial-gradient(ellipse at 12% 8%,rgba(65,105,220,.17),transparent 34%),
+    radial-gradient(ellipse at 85% 82%,rgba(25,205,213,.10),transparent 35%),var(--bg);
+  color:var(--ink);font-size:15px;letter-spacing:.005em;
+}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;background:linear-gradient(135deg,rgba(255,255,255,.018),transparent 42%)}
+.top{
+  position:fixed;inset:0 0 0 auto;width:252px;height:100dvh;overflow-y:auto;
+  background:rgba(8,14,27,.88);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+  border-left:1px solid var(--line);border-bottom:0;box-shadow:-18px 0 60px rgba(0,0,0,.16)
+}
+.top-in{width:100%;max-width:none;height:100%;padding:28px 18px;display:flex;flex-direction:column;align-items:stretch;gap:24px}
+.brand{align-items:flex-start;flex-direction:column;gap:4px;padding:4px 10px 22px;border-bottom:1px solid var(--line)}
+.brand b{font-size:21px;font-weight:700;letter-spacing:0}
+.brand small{font-size:10px;letter-spacing:.16em;color:var(--accent)}
+.status{margin:8px 0 0;color:var(--up);font-size:12px}
+.tabs{display:flex;flex-direction:column;gap:7px;overflow:visible;margin:0}
+.tabs button{
+  width:100%;display:flex;align-items:center;justify-content:flex-start;text-align:right;
+  border:1px solid transparent;border-radius:12px;padding:11px 13px;color:var(--ink2);
+  transition:background .2s ease,border-color .2s ease,transform .2s ease
+}
+.tabs button:hover{background:rgba(255,255,255,.045);border-color:var(--line);transform:translateX(-2px)}
+.tabs button[aria-selected="true"]{
+  color:#eafcff;background:linear-gradient(100deg,rgba(85,230,242,.17),rgba(116,104,255,.12));
+  border-color:rgba(85,230,242,.24);box-shadow:inset -3px 0 0 var(--accent);font-weight:700
+}
+.tabs .n{margin-inline-start:auto;background:rgba(167,139,250,.18);color:#c4b5fd}
+main{width:calc(100% - 300px);max-width:1500px;margin:0 0 0 0;margin-right:252px;padding:34px clamp(18px,3vw,48px) 70px;gap:22px}
+h2{font-size:21px;font-weight:700;letter-spacing:-.02em}
+h3{font-size:16px;font-weight:700}
+.sub{color:var(--ink2)}
+.grid{gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.tile,.box,.item{
+  background:var(--panel);border:1px solid var(--line);border-radius:18px;
+  box-shadow:0 12px 38px rgba(0,0,0,.14);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)
+}
+.tile{padding:18px 20px;position:relative;overflow:hidden;transition:transform .22s ease,border-color .22s ease}
+.tile::before{content:"";position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(90deg,transparent,var(--accent),#9b8cff,transparent);opacity:.65}
+.tile:hover{transform:translateY(-3px);border-color:rgba(85,230,242,.3)}
+.tile .k{color:var(--mute);font-size:13px}
+.tile .v{font-size:30px;font-weight:700;color:var(--ink);margin-top:5px}
+.box{padding:20px;gap:14px}
+.item{padding:15px 17px}
+.btn{border-radius:11px;padding:9px 16px;transition:transform .18s ease,filter .18s ease,border-color .18s ease}
+.btn:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.08);border-color:rgba(85,230,242,.35)}
+.btn.main{background:linear-gradient(120deg,#37d6e7,#8c83ff);border:0;color:#071321;box-shadow:0 7px 22px rgba(75,204,232,.2)}
+input,select,textarea{background:rgba(5,11,22,.48);border-color:var(--line);border-radius:11px}
+input:focus,select:focus,textarea:focus{border-color:rgba(85,230,242,.65);box-shadow:0 0 0 3px rgba(85,230,242,.1);outline:0}
+.out{background:rgba(5,11,22,.38);border-color:var(--line);border-radius:13px}
+.banner{border:1px solid rgba(255,113,137,.2);border-radius:13px}
+.thumb{border:1px solid var(--line);border-radius:13px}
+.tbl{border:1px solid var(--line);border-radius:13px}
+th,td{padding:10px 12px}
+th{background:rgba(255,255,255,.035)}
+.agents button{border-radius:10px;padding:6px 12px;transition:all .18s ease}
+.agents button:hover{border-color:var(--accent)}
+@media(max-width:800px){
+  .top{position:sticky;inset:auto;width:100%;height:auto;overflow:visible;border-left:0;border-bottom:1px solid var(--line)}
+  .top-in{height:auto;padding:13px 14px 0;gap:8px}
+  .brand{flex-direction:row;align-items:baseline;flex-wrap:wrap;padding:0 3px 8px;border:0}
+  .brand b{font-size:18px}
+  .status{margin-inline-start:auto;margin-top:0}
+  .tabs{flex-direction:row;overflow-x:auto;gap:4px;padding-bottom:8px;scrollbar-width:none}
+  .tabs button{width:auto;flex:0 0 auto;padding:8px 12px;border-radius:10px;font-size:13px}
+  .tabs button[aria-selected="true"]{box-shadow:inset 0 -3px 0 var(--accent)}
+  main{width:100%;margin:0;padding:18px 14px 48px;gap:16px}
+  .box{padding:16px}
+}
+@media(max-width:420px){
+  .brand small{font-size:9px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .tile{padding:13px}
+  .tile .v{font-size:24px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
+}
+
 </style>
 </head>
 <body>
