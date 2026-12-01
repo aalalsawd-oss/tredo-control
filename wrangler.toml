@@ -13,4 +13,3 @@ new_sqlite_classes = ["RateLimiter"]
 
 [vars]
 ALLOWED_ORIGIN = "https://aalalsawd-oss.github.io"
-ALLOWED_EMAIL = "REPLACE_WITH_YOUR_EMAIL"
