@@ -50,7 +50,7 @@ export default {
       if (!ctx.access) return withCors(safeError("Authentication required.", 401), cors);
       const identity = await ctx.access.getIdentity();
       if (!identity?.email || identity.email.toLowerCase() !== (env.ALLOWED_EMAIL || "").toLowerCase()) {
-        return safeError("This account is not authorized.", 403, cors);
+        return withCors(safeError("This account is not authorized.", 403), cors);
       }
       return withCors(json({ ok: true, service: "TREDO AI Gateway" }), cors);
     }
