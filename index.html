@@ -230,23 +230,18 @@ img{max-width:100%}[hidden]{display:none!important}
 <!-- SETTINGS -->
 <section data-view="settings" hidden>
   <h2>الإعدادات والربط</h2>
-  <p class="sub">المفاتيح تنحفظ بمتصفحك بس، على هذا الجهاز، وما تنرفع لأي مكان غير Anthropic وOpenAI مباشرة.</p>
+  <p class="sub">مفاتيح Claude وOpenAI محفوظة بخادم TREDO على Cloudflare، وما تنخزن داخل هذا المتصفح. اربط عنوان الـ Worker هنا بعد نشره.</p>
   <div class="box" style="margin-top:10px">
-    <h3>Claude (الأساسي، يشغّل كل الوكلاء)</h3>
-    <label>مفتاح Anthropic API<input type="password" id="kAnthropic" autocomplete="off" placeholder="sk-ant-..."></label>
-    <label>الموديل<select id="kModel">
-      <option value="claude-opus-5-5">Claude Opus 5.5 (الأذكى، الافتراضي)</option>
-      <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (أرخص بالنص، سريع)</option>
-      <option value="claude-haiku-5-5">Claude Haiku 5.5 (الأرخص، للمهام البسيطة)</option>
+    <h3>بوابة الذكاء الاصطناعي الآمنة</h3>
+    <label>عنوان Cloudflare Worker<input type="url" id="gatewayUrl" autocomplete="url" placeholder="https://tredo-ai-gateway.اسم-حسابك.workers.dev"></label>
+    <label>موديل Claude<select id="kModel">
+      <option value="claude-opus-5-5">Claude Opus 5.5</option>
+      <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+      <option value="claude-haiku-5-5">Claude Haiku 5.5</option>
     </select></label>
-    <p class="note">تطلع المفتاح من console.anthropic.com ← API Keys. الدفع حسب الاستهلاك ومنفصل عن اشتراك Claude.</p>
+    <p class="note">لا تلصق مفاتيح API هنا. أضفها كـ Secrets داخل إعدادات Worker في Cloudflare فقط.</p>
   </div>
-  <div class="box" style="margin-top:12px">
-    <h3>ChatGPT (توليد الصور للمصمّم، اختياري)</h3>
-    <label>مفتاح OpenAI API<input type="password" id="kOpenAI" autocomplete="off" placeholder="sk-..."></label>
-    <p class="note">من platform.openai.com ← API keys. يشتغل زر «ولّد صورة» بتبويب الوكلاء لما تختار المصمّم.</p>
-  </div>
-  <div class="row" style="margin-top:12px"><button class="btn main" id="kSave">احفظ المفاتيح</button><button class="btn" id="kTest">جرّب الاتصال</button><span class="note" id="kNote"></span></div>
+  <div class="row" style="margin-top:12px"><button class="btn main" id="gatewaySave">احفظ عنوان الربط</button><button class="btn" id="kTest">اختبر الاتصال</button><span class="note" id="kNote"></span></div>
   <div class="box" style="margin-top:16px">
     <h3>النسخة الاحتياطية والأجهزة الثانية</h3>
     <p class="sub">البيانات تنحفظ بهذا المتصفح. حتى تنقلها لجهاز ثاني أو تحفظها: صدّرها كملف، وبالجهاز الثاني استوردها. (الملفات المرفوعة ما تنقل.)</p>
