@@ -8,7 +8,8 @@ function corsHeaders(origin, env) {
   // Comma-separated exact origins; never use a wildcard with credentials.
   const allowedOrigins = new Set([
     ...(env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || "").split(",").map(value => value.trim()).filter(Boolean),
-    "https://e00e1a60.tredo-control-preview.pages.dev",\n    "https://feature-content-studio.tredo-control-preview.pages.dev"
+    "https://e00e1a60.tredo-control-preview.pages.dev",
+    "https://feature-content-studio.tredo-control-preview.pages.dev"
   ]);
   if (!origin || !allowedOrigins.has(origin)) return {};
   return {
