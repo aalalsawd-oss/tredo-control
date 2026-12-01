@@ -40,6 +40,21 @@ function safeError(message, status = 400) {
 }
 
 export default {
+  async scheduled(controller, env, ctx) {
+    if (!env.TREDO_DB) return;
+    const now = new Date().toISOString();
+    const due = await env.TREDO_DB.prepare(
+      "SELECT id, owner_email FROM posts WHERE status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= ? LIMIT 100"
+    ).bind(now).all();
+    for (const post of (due.results || [])) {
+      await env.TREDO_DB.prepare(
+        "UPDATE posts SET status = 'ready_to_publish', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_email = ? AND status = 'scheduled'"
+      ).bind(post.id, post.owner_email).run();
+      await env.TREDO_DB.prepare(
+        "INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action, details_json) VALUES (?, ?, 'post', ?, 'scheduled_time_reached', ?)"
+      ).bind(crypto.randomUUID(), post.owner_email, post.id, JSON.stringify({ reached_at: now, note: "Awaiting TikTok publishing integration" })).run();
+    }
+  },
   async fetch(request, env, ctx) {
     const origin = request.headers.get("Origin");
     const cors = corsHeaders(origin, env);
@@ -74,6 +89,10 @@ export default {
         await db.prepare("INSERT INTO accounts (id, owner_email, platform, username, display_name, status) VALUES (?, ?, 'tiktok', ?, ?, 'draft')").bind(id, email.toLowerCase(), username, displayName).run();
         await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action, details_json) VALUES (?, ?, 'account', ?, 'account_added', ?)").bind(crypto.randomUUID(), email.toLowerCase(), id, JSON.stringify({ username })).run();
         return withCors(json({ ok: true, id, username, display_name: displayName, status: "draft" }, 201), cors);
+      }
+      if (studioUrl.pathname === "/v1/studio/ready" && request.method === "GET") {
+        const result = await db.prepare("SELECT id, account_id, title, caption, hashtags, scheduled_at, status FROM posts WHERE owner_email = ? AND status = 'ready_to_publish' ORDER BY scheduled_at ASC LIMIT 100").bind(email.toLowerCase()).all();
+        return withCors(json({ ok: true, posts: result.results || [], publishing_enabled: false, note: "Ready queue only. TikTok publishing is not enabled until official OAuth and API approval are configured." }, 200, { "Cache-Control": "no-store" }), cors);
       }
       if (studioUrl.pathname === "/v1/studio/posts" && request.method === "GET") {
         const result = await db.prepare("SELECT id, account_id, title, caption, hashtags, notes, media_name, media_type, scheduled_at, status, ai_reason, approved_at, rejected_at, published_at, created_at FROM posts WHERE owner_email = ? ORDER BY COALESCE(scheduled_at, created_at) DESC LIMIT 500").bind(email.toLowerCase()).all();
