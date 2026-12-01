@@ -61,16 +61,16 @@ async function generateContent(){
  const gateway=(localStorage.getItem('tredo-setting-gateway')||'').replace(/\\/+$/,'');
  if(!gateway){$('aiStatus').textContent='اربط بوابة الذكاء الاصطناعي من تبويب الإعدادات في غرفة التحكم أولاً.';return}
  const model=localStorage.getItem('tredo-setting-model')||'claude-sonnet-5-5';
- const prompt=`أنت محرر محتوى وتسويق لمنصة TREDO المتخصصة بالتداول والتعليم والتحليل. اكتب اقتراحاً عربياً عراقياً طبيعياً وجذاباً لمنشور TikTok، بناءً فقط على المعلومات المتاحة. لا تعد بأرباح ولا تقدم توصيات استثمارية أو ادعاءات غير مثبتة. لا تخترع أخباراً أو نتائج. اجعل الكابشن قصيراً ومناسباً للفيديو، مع دعوة تفاعل غير مضللة. اقترح 4 إلى 7 هاشتاقات ذات صلة، وموعداً محلياً مقترحاً بصيغة HH:MM. أعد JSON فقط بالشكل: {"caption":"...","hashtags":["#..."],"time":"20:30","reason":"سبب مختصر"}.
+ const prompt=`أنت محرر محتوى وتسويق لمنصة TREDO المتخصصة بالتداول والتعليم والتحليل. حلّل الصورة المرفقة إن كانت صورة، واكتب اقتراحاً عربياً عراقياً طبيعياً وجذاباً لمنشور TikTok، بناءً فقط على المعلومات المتاحة. لا تعد بأرباح ولا تقدم توصيات استثمارية أو ادعاءات غير مثبتة. لا تخترع أخباراً أو نتائج. اجعل الكابشن قصيراً ومناسباً للفيديو، مع دعوة تفاعل غير مضللة. اقترح 4 إلى 7 هاشتاقات ذات صلة، وموعداً محلياً مقترحاً بصيغة HH:MM. أعد JSON فقط بالشكل: {"caption":"...","hashtags":["#..."],"time":"20:30","reason":"سبب مختصر"}.
 عنوان المحتوى: ${title||'غير محدد'}
 الحساب المستهدف: ${account?.name||'غير محدد'}
 ملاحظات ومعلومات الفيديو: ${notes||'لا توجد'}
-اسم الملف ونوعه: ${file?file.name+' / '+file.type:'لا يوجد ملف'}
+اسم الملف ونوعه: ${file?file.name+' / '+file.type:'لا يوجد ملف'}\nإذا كان الملف فيديو، لا تدّعِ أنك شاهدته؛ اعتمد على العنوان والملاحظات فقط واطلب وصف محتواه عند الحاجة.
 الجمهور: متابعو TREDO في العراق والمنطقة العربية.
 `;
  $('aiGenerate').disabled=true;$('aiRetry').disabled=true;$('aiStatus').textContent='جاري تحليل المعلومات وإنشاء الاقتراح...';
  try{
-  const res=await fetch(gateway+'/v1/messages',{method:'POST',credentials:'include',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({model,max_tokens:1200,stream:false,messages:[{role:'user',content:prompt}]})});
+  const content=[];if(file&&/^image\/(png|jpeg|gif|webp)$/.test(file.type)){if(file.size>5*1024*1024)throw new Error('الصورة أكبر من 5MB؛ قلّل حجمها ثم أعد المحاولة');const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file)});content.push({type:'image',source:{type:'base64',media_type:file.type,data:encoded}})}content.push({type:'text',text:prompt});const res=await fetch(gateway+'/v1/messages',{method:'POST',credentials:'include',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({model,max_tokens:1200,stream:false,messages:[{role:'user',content}]})});
   const raw=await res.text();let payload;try{payload=JSON.parse(raw)}catch(e){throw new Error('تعذر قراءة رد بوابة الذكاء الاصطناعي')}
   if(!res.ok)throw new Error(payload.error?.message||'فشل الاتصال بالذكاء الاصطناعي ('+res.status+')');
   const answer=(payload.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('\\n');
