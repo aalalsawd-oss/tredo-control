@@ -10,7 +10,7 @@ function corsHeaders(origin, env) {
     ...(env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || "").split(",").map(value => value.trim()).filter(Boolean),
     "https://e00e1a60.tredo-control-preview.pages.dev"
   ]);
-  if (!origin || !allowedOrigins.includes(origin)) return {};
+  if (!origin || !allowedOrigins.has(origin)) return {};
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
