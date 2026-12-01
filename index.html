@@ -175,6 +175,48 @@ th{background:rgba(255,255,255,.035)}
   *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
 
+
+/* Section-level polish — CSS only; no application logic or stored data touched. */
+main>section{min-width:0;animation:tredo-enter .32s ease both}
+main>section>h2{display:flex;align-items:center;gap:11px;margin:0 0 5px}
+main>section>h2::before{content:"";width:4px;height:24px;flex:0 0 4px;border-radius:8px;background:linear-gradient(180deg,var(--accent),#9b8cff);box-shadow:0 0 16px rgba(85,230,242,.3)}
+main>section>.sub{margin:0 0 14px;max-width:900px;line-height:1.85}
+.teams{gap:14px}
+.team{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:15px 16px;box-shadow:0 8px 28px rgba(0,0,0,.1)}
+.team h3{margin-bottom:10px}
+.team .num{background:var(--accent-soft);border:1px solid var(--line);border-radius:8px;padding:2px 8px}
+.team .agents{gap:8px}
+.agents button{background:rgba(255,255,255,.035);border-color:var(--line);padding:7px 12px}
+.agents button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);box-shadow:0 0 0 2px rgba(85,230,242,.06)}
+#queue>.item{transition:transform .18s ease,border-color .18s ease}
+#queue>.item:hover{transform:translateY(-2px);border-color:rgba(85,230,242,.28)}
+#uploads>.tile,#uploads>.item{min-width:0}
+.tbl{max-width:100%;background:var(--panel)}
+table{min-width:620px}
+th:first-child,td:first-child{padding-inline-start:14px}
+tbody tr{transition:background .15s ease}
+tbody tr:hover{background:rgba(85,230,242,.045)}
+label{gap:6px;color:var(--ink2)}
+label input,label select,label textarea{margin-top:2px}
+input[type="file"]{padding:8px}
+input[type="date"],input[type="number"]{font-variant-numeric:tabular-nums}
+select{cursor:pointer}
+select option{background:#111a2d;color:#edf4ff}
+button:active{transform:translateY(0) scale(.985)}
+#chart{min-height:90px;overflow-x:auto}
+#chart svg{max-width:100%;height:auto}
+#runBox{border-color:rgba(85,230,242,.22)}
+#runTitle{color:var(--accent)}
+#gatewayUrl{direction:ltr;text-align:left;font-family:var(--f-num);font-size:13px}
+#brandTxt,#lessonsTxt{line-height:1.9}
+@keyframes tredo-enter{from{opacity:.72;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:800px){
+  main>section>h2::before{height:21px}
+  .team{padding:13px}
+  .tbl{border-radius:11px}
+}
+@media(prefers-reduced-motion:reduce){main>section{animation:none}}
+
 </style>
 </head>
 <body>
