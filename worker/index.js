@@ -98,6 +98,15 @@ export default {
         await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action, details_json) VALUES (?, ?, 'post', ?, 'post_created', ?)").bind(crypto.randomUUID(), email.toLowerCase(), id, JSON.stringify({ status: "pending_approval" })).run();
         return withCors(json({ ok: true, id, status: "pending_approval" }, 201), cors);
       }
+      const deleteMatch = studioUrl.pathname.match(/^\/v1\/studio\/posts\/([^/]+)$/);
+      if (deleteMatch && request.method === "DELETE") {
+        const postId = deleteMatch[1];
+        const post = await db.prepare("SELECT id FROM posts WHERE id = ? AND owner_email = ?").bind(postId, email.toLowerCase()).first();
+        if (!post) return withCors(safeError("Post not found.", 404), cors);
+        await db.prepare("DELETE FROM posts WHERE id = ? AND owner_email = ?").bind(postId, email.toLowerCase()).run();
+        await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action) VALUES (?, ?, 'post', ?, 'post_deleted')").bind(crypto.randomUUID(), email.toLowerCase(), postId).run();
+        return withCors(json({ ok: true, id: postId, deleted: true }), cors);
+      }
       const editMatch = studioUrl.pathname.match(/^\/v1\/studio\/posts\/([^/]+)$/);
       if (editMatch && request.method === "PATCH") {
         let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
