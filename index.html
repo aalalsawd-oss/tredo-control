@@ -529,25 +529,23 @@ const localSample=Object.assign((p,o)=>remoteSample(p,o),{
 const _errMsg=errMsg;errMsg=function(e){if(e&&e.status===401)return 'مفتاح Anthropic غلط أو منتهي. صلّحه بالإعدادات.';if(e&&e.status===429)return 'وصلت حد الطلبات. انتظر دقيقة وجرّب.';if(e&&e.status===402||e&&/credit|billing/i.test(e.message||''))return 'رصيد حساب Anthropic خالص. اشحن من console.anthropic.com.';if(e&&e.status>=500)return 'خوادم Claude مشغولة. جرّب بعد شوية.';return _errMsg(e)};
 
 /* ---------- ChatGPT images ---------- */
-$('genImg').addEventListener('click',async()=>{const key=K.get('openai');if(!key){$('runNote').textContent='حط مفتاح OpenAI بالإعدادات حتى تولّد صور.';return;}
-  const brief=lastOut.slice(0,3500);$('genImg').disabled=true;$('runNote').textContent='يولّد الصورة…';
-  try{const p=await ask('من بريف التصميم هذا، اكتب برومبت صورة وحد بالإنگليزي (أقل من 120 كلمة) لغلاف عمودي 9:16 بدون نصوص داخل الصورة، بهوية TREDO الاحترافية. رجّع البرومبت بس.\n\n'+brief,null);
-    const r=await fetch('https://api.openai.com/v1/images/generations',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:'gpt-image-1',prompt:p.trim(),size:'1024x1536',n:1})});
-    const j=await r.json();if(!r.ok)throw{message:(j.error&&j.error.message)||'OpenAI رجّع خطأ.'};
-    const b64=j.data&&j.data[0]&&j.data[0].b64_json;if(!b64)throw{message:'ماكو صورة بالرد.'};
+$('genImg').addEventListener('click',async()=>{$('genImg').disabled=true;$('runNote').textContent='يولّد الصورة…';
+  try{const p=await ask('من بريف التصميم هذا، اكتب برومبت صورة وحد بالإنگليزي (أقل من 120 كلمة) لغلاف عمودي 9:16 بدون نصوص داخل الصورة، بهوية TREDO الاحترافية. رجّع البرومبت بس.\n\n'+lastOut.slice(0,3500),null);
+    const r=await gatewayRequest('/v1/images/generations',{model:'gpt-image-1',prompt:p.trim(),size:'1024x1536',n:1});
+    const j=await r.json();const b64=j.data&&j.data[0]&&j.data[0].b64_json;if(!b64)throw{message:j.error?.message||'ماكو صورة بالرد.'};
     const blob=await (await fetch('data:image/png;base64,'+b64)).blob();const f=new File([blob],'tredo-'+Date.now()+'.png',{type:'image/png'});
     const up=await assets.upload(f);await db.collection('uploads').add({assetId:up.id,ctype:'image/png',name:f.name,note:'مولّدة من بريف المصمّم',status:'جديد',createdAt:Date.now()});
     $('runNote').textContent='الصورة جاهزة بتبويب «الرفع».';}
   catch(e){$('runNote').textContent=errMsg(e)}$('genImg').disabled=false;});
 
 /* ---------- settings ---------- */
-$('kAnthropic').value=K.get('anthropic');$('kOpenAI').value=K.get('openai');$('kModel').value=K.get('model')||'claude-opus-5-5';
-$('kSave').addEventListener('click',()=>{K.set('anthropic',$('kAnthropic').value.trim());K.set('openai',$('kOpenAI').value.trim());K.set('model',$('kModel').value);$('kNote').textContent='انحفظت.';updStatus();});
-$('kTest').addEventListener('click',async()=>{$('kNote').textContent='يجرّب…';try{const r=await claudeSample('رد بكلمة وحدة: شغّال');$('kNote').textContent='Claude متصل: '+r.text.slice(0,40);}catch(e){$('kNote').textContent=errMsg(e)}});
+$('gatewayUrl').value=K.get('gateway');$('kModel').value=K.get('model')||'claude-opus-5-5';
+$('gatewaySave').addEventListener('click',()=>{const value=$('gatewayUrl').value.trim().replace(/\/+$/,'');if(value&&!/^https:\/\//i.test(value)){$('kNote').textContent='عنوان Worker لازم يبدأ بـ https://';return;}K.set('gateway',value);K.set('model',$('kModel').value);$('kNote').textContent='انحفظ عنوان الربط والموديل.';updStatus();});
+$('kTest').addEventListener('click',async()=>{$('kNote').textContent='يختبر الاتصال…';try{const base=K.get('gateway').replace(/\/+$/,'');if(!base)throw{message:'أضف عنوان Worker أولاً.'};const r=await fetch(base+'/health',{credentials:'include'});if(!r.ok)throw{message:r.status===401||r.status===403?'سجّل الدخول عبر Cloudflare Access من رابط Worker أولاً.':'فشل اختبار الاتصال ('+r.status+').'};const j=await r.json();$('kNote').textContent=j.ok?'بوابة TREDO متصلة وآمنة.':'استجابة غير متوقعة.';}catch(e){$('kNote').textContent=errMsg(e)}});
 $('bExport').addEventListener('click',()=>{const blob=new Blob([JSON.stringify({app:'tredo',v:1,at:Date.now(),data:store.exportAll()},null,1)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='tredo-backup-'+today()+'.json';document.body.append(a);a.click();a.remove();$('bNote').textContent='انصدّرت.';});
 $('bImport').addEventListener('change',async ev=>{const f=ev.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!j||j.app!=='tredo')throw 0;store.importAll(j.data);$('bNote').textContent='انستوردت.';}catch(e){$('bNote').textContent='الملف مو نسخة تريدو صالحة.'}ev.target.value='';});
-function updStatus(){$('status').textContent=K.get('anthropic')?'جاهز · '+(K.get('model')||'claude-opus-5-5'):'حط مفتاح Claude بالإعدادات';}
+function updStatus(){$('status').textContent=K.get('gateway')?'بوابة AI · '+(K.get('model')||'claude-opus-5-5'):'اربط بوابة AI من الإعدادات';}
 
 /* ---------- first run seed ---------- */
 const SEED=JSON.parse(document.getElementById('seed-data').textContent);
@@ -557,8 +555,8 @@ if(store.isEmpty()){store.db.doc('settings/brand').set({text:SEED.brand,updatedA
 renderTeams();renderRuns();renderQueue();renderUploads();renderLeads();renderMetrics();
 (async()=>{
   db=store.db;sample=localSample;assets=localAssets;
-  if(!K.get('anthropic'))banner('أول خطوة: افتح «الإعدادات» وحط مفتاح Anthropic حتى تشتغل الوكلاء.');
-  const ok=()=>{updStatus();if(K.get('anthropic'))banner('')};
+  if(!K.get('gateway'))banner('اربط بوابة الذكاء الاصطناعي الآمنة من تبويب «الإعدادات» حتى تشتغل الوكلاء.');
+  const ok=()=>{updStatus();if(K.get('gateway'))banner('')};
   const fail=e=>banner(errMsg(e));
   const docs=snap=>snap.docs.map(x=>Object.assign({id:x.id},x.data()));
   db.collection('queue').orderBy('createdAt','desc').limit(300).onSnapshot(sn=>{S.queue=docs(sn);ok();renderQueue();},fail);
