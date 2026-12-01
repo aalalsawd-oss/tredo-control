@@ -51,6 +51,27 @@ export default {
 
     if (origin && !Object.keys(cors).length) return safeError("Origin not allowed.", 403);
 
+    if (request.method === "GET" && new URL(request.url).pathname === "/v1/tiktok/status") {
+      if (!ctx.access) return withCors(safeError("Authentication required.", 401), cors);
+      const identity = await ctx.access.getIdentity();
+      if (!identity?.email || identity.email.toLowerCase() !== (env.ALLOWED_EMAIL || "").toLowerCase()) {
+        return withCors(safeError("This account is not authorized.", 403), cors);
+      }
+      return withCors(json({
+        ok: true,
+        provider: "TikTok",
+        configured: Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET && env.TIKTOK_REDIRECT_URI),
+        oauthReady: Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET && env.TIKTOK_REDIRECT_URI),
+        publishingReady: false,
+        missing: [
+          ...(!env.TIKTOK_CLIENT_KEY ? ["TIKTOK_CLIENT_KEY"] : []),
+          ...(!env.TIKTOK_CLIENT_SECRET ? ["TIKTOK_CLIENT_SECRET"] : []),
+          ...(!env.TIKTOK_REDIRECT_URI ? ["TIKTOK_REDIRECT_URI"] : [])
+        ],
+        note: "TikTok OAuth and Content Posting API permissions still need to be configured and reviewed."
+      }), cors);
+    }
+
     if (request.method === "GET" && new URL(request.url).pathname === "/health") {
       if (!ctx.access) return withCors(safeError("Authentication required.", 401), cors);
       const identity = await ctx.access.getIdentity();
