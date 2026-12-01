@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>غرفة تحكم تريدو</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: sticky top bar with brand + tab strip; one working column per tab; cards only for queue items and agent runs. Palette: chart-ink blue with a gold "execute" accent, candle green/red for state. */
+:root{
+  --bg:#F3F5F9;--panel:#FFFFFF;--ink:#0E1A2E;--ink2:#46556E;--mute:#7A8699;--line:#DDE3EC;
+  --accent:#C8901A;--accent-ink:#1A1204;--accent-soft:#FBF1DC;
+  --up:#13804F;--up-soft:#E2F4EA;--down:#C23B3B;--down-soft:#FBE6E6;--wait:#2F5FD0;--wait-soft:#E6EDFC;
+  --f-body:"IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif;--f-num:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0B1220;--panel:#121B2C;--ink:#E7ECF4;--ink2:#A9B5C8;--mute:#7D8AA0;--line:#24304A;
+  --accent:#E3AC3C;--accent-ink:#1A1204;--accent-soft:#2A2110;
+  --up:#3DBE7F;--up-soft:#0F2A1E;--down:#EA6B6B;--down-soft:#2E1414;--wait:#7FA2F5;--wait-soft:#16223F;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0B1220;--panel:#121B2C;--ink:#E7ECF4;--ink2:#A9B5C8;--mute:#7D8AA0;--line:#24304A;
+  --accent:#E3AC3C;--accent-ink:#1A1204;--accent-soft:#2A2110;
+  --up:#3DBE7F;--up-soft:#0F2A1E;--down:#EA6B6B;--down-soft:#2E1414;--wait:#7FA2F5;--wait-soft:#16223F;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15.5px;line-height:1.7;direction:rtl}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--panel)}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--panel);border-bottom:1px solid var(--line)}
+.top-in{max-width:980px;margin:0 auto;padding-block:10px 0;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.brand{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.brand b{font-size:19px;letter-spacing:.02em}
+.brand small{font-family:var(--f-num);font-size:11px;letter-spacing:.14em;color:var(--accent)}
+.status{margin-inline-start:auto;font-size:12.5px;color:var(--mute)}
+.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin-top:6px}
+.tabs button{font:inherit;font-size:14.5px;background:none;border:0;border-bottom:3px solid transparent;color:var(--ink2);padding:8px 12px;cursor:pointer;white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+.tabs .n{font-family:var(--f-num);font-size:11px;background:var(--wait-soft);color:var(--wait);border-radius:99px;padding:0 7px;margin-inline-start:4px}
+main{max-width:980px;margin:0 auto;padding-block:20px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:18px}
+h2{margin:0;font-size:20px;text-wrap:balance}
+h3{margin:0;font-size:16px}
+.sub{color:var(--ink2);margin:0;font-size:14.5px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.tile .k{font-size:12.5px;color:var(--mute);letter-spacing:.02em}
+.tile .v{font-family:var(--f-num);font-size:26px;font-variant-numeric:tabular-nums}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.btn{font:inherit;font-size:14.5px;font-weight:600;border-radius:10px;padding:8px 14px;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.btn.main{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.ok{background:var(--up-soft);border-color:transparent;color:var(--up)}
+.btn.no{background:var(--down-soft);border-color:transparent;color:var(--down)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible,.tabs button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--wait);outline-offset:2px}
+label{font-size:13.5px;color:var(--ink2);display:flex;flex-direction:column;gap:4px;min-width:0}
+input,select,textarea{font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px 10px;width:100%;min-width:0}
+textarea{min-height:110px;resize:vertical;line-height:1.7}
+.out{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:14.5px;max-height:480px;overflow:auto}
+.out:empty{display:none}
+.pill{display:inline-block;font-size:12px;font-weight:600;border-radius:99px;padding:1px 10px}
+.p-pending{background:var(--wait-soft);color:var(--wait)}.p-approved{background:var(--up-soft);color:var(--up)}.p-rejected{background:var(--down-soft);color:var(--down)}.p-esc{background:var(--down);color:#fff}
+.item{background:var(--panel);border:1px solid var(--line);border-inline-start:4px solid var(--wait);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.item.approved{border-inline-start-color:var(--up)}.item.rejected{border-inline-start-color:var(--down)}
+.item .meta{font-size:12.5px;color:var(--mute)}
+.teams{display:flex;flex-direction:column;gap:10px}
+.team h3{display:flex;gap:8px;align-items:baseline}
+.team .num{font-family:var(--f-num);font-size:12px;color:var(--accent)}
+.agents{display:flex;flex-wrap:wrap;gap:6px}
+.agents button{font:inherit;font-size:13.5px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:3px 12px;cursor:pointer}
+.agents button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--ink);font-weight:600}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12.5px;color:var(--mute);font-weight:600}
+td.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.empty{color:var(--mute);font-size:14px;padding:6px 0}
+.note{font-size:13px;color:var(--mute)}
+.banner{background:var(--down-soft);color:var(--down);border-radius:10px;padding:10px 14px;font-size:14px}
+.thumb{width:100%;max-height:220px;object-fit:cover;border-radius:9px;background:var(--bg)}
+svg text{fill:var(--mute);font-family:var(--f-num);font-size:10px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+html{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0}
+img{max-width:100%}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<header class="top"><div class="top-in">
+  <div class="brand"><b>غرفة تحكم تريدو</b><small>TRADE • ANALYZE • EXECUTE</small><span class="status" id="status">يتصل…</span></div>
+  <nav class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-tab="home" aria-selected="true">اليوم</button>
+    <button role="tab" data-tab="agents" aria-selected="false">الوكلاء</button>
+    <button role="tab" data-tab="queue" aria-selected="false">الموافقة<span class="n" id="qn">0</span></button>
+    <button role="tab" data-tab="uploads" aria-selected="false">الرفع</button>
+    <button role="tab" data-tab="leads" aria-selected="false">العملاء</button>
+    <button role="tab" data-tab="numbers" aria-selected="false">الأرقام</button>
+    <button role="tab" data-tab="brand" aria-selected="false">الهوية</button>
+    <button role="tab" data-tab="settings" aria-selected="false">الإعدادات</button>
+  </nav>
+</div></header>
+
+<main>
+<div class="banner" id="banner" hidden></div>
+
+<!-- HOME -->
+<section data-view="home">
+  <div class="grid" id="tiles">
+    <div class="tile"><div class="k">ينتظر موافقتك</div><div class="v" id="t-pending">0</div></div>
+    <div class="tile"><div class="k">تصعيدات</div><div class="v" id="t-esc">0</div></div>
+    <div class="tile"><div class="k">عملاء جدد</div><div class="v" id="t-leads">0</div></div>
+    <div class="tile"><div class="k">زيارات الصفحة (آخر أسبوع مسجّل)</div><div class="v" id="t-visits">—</div></div>
+  </div>
+  <div class="box" style="margin-top:14px">
+    <h2>التقرير الصباحي</h2>
+    <p class="sub">المنسّق يقرا الموافقات والعملاء والأرقام والدروس، ويكتبلك صفحة وحدة.</p>
+    <div class="row"><button class="btn main" id="morningBtn">اكتب تقرير اليوم</button><span class="note" id="morningNote"></span></div>
+    <div class="out" id="morningOut"></div>
+  </div>
+  <div class="box" style="margin-top:14px">
+    <h2>دورة محتوى كاملة</h2>
+    <p class="sub">لاقط الترند ← كاتب المنشورات ← مكتب الموافقة. السكريبتات الجاهزة تنزل بتبويب «الموافقة».</p>
+    <div class="row">
+      <label style="flex:1 1 220px">موضوع (اختياري)<input id="cycleTopic" placeholder="مثلاً: هبوط البيتكوين هالأسبوع"></label>
+      <label style="flex:0 0 120px">عدد الفيديوهات<select id="cycleN"><option>1</option><option selected>3</option><option>5</option></select></label>
+    </div>
+    <div class="row"><button class="btn main" id="cycleBtn">شغّل الدورة</button><span class="note" id="cycleNote"></span></div>
+    <div class="out" id="cycleOut"></div>
+  </div>
+</section>
+
+<!-- AGENTS -->
+<section data-view="agents" hidden>
+  <h2>الوكلاء</h2>
+  <p class="sub">اختار وكيل، اكتبله المهمة، وشغّله. الناتج تگدر تبعثه لمكتب الموافقة.</p>
+  <div class="teams" id="teams" style="margin-top:12px"></div>
+  <div class="box" id="runBox" style="margin-top:14px">
+    <h3 id="runTitle">ما اخترت وكيل بعد</h3>
+    <p class="sub" id="runDesc"></p>
+    <label>المهمة أو المادة (الصق تعليقات، أرقام، فكرة، سكريبت…)<textarea id="runInput" placeholder="مثلاً: اكتب سكريبت عن شنو يعني الرافعة المالية للمبتدئين"></textarea></label>
+    <div class="row">
+      <button class="btn main" id="runBtn" disabled>شغّل الوكيل</button>
+      <button class="btn" id="runStop" hidden>وقّف</button>
+      <button class="btn" id="toQueue" hidden>أرسل لمكتب الموافقة</button>
+      <button class="btn" id="genImg" hidden>ولّد صورة بـ ChatGPT</button>
+      <span class="note" id="runNote"></span>
+    </div>
+    <div class="out" id="runOut"></div>
+  </div>
+  <div class="box" style="margin-top:14px">
+    <h3>آخر التشغيلات</h3>
+    <div id="runs"><div class="empty">ماكو تشغيلات بعد. أول ما تشغّل وكيل يطلع هنا.</div></div>
+  </div>
+</section>
+
+<!-- QUEUE -->
+<section data-view="queue" hidden>
+  <h2>مكتب الموافقة</h2>
+  <p class="sub">ماكو شي ينزل أو ينرسل قبل ما توافق. الموافَق عليه تنزله إنت بالمنصة.</p>
+  <div class="row" style="margin-top:8px">
+    <select id="qFilter" style="width:auto"><option value="pending">ينتظر</option><option value="approved">موافَق</option><option value="rejected">مرفوض</option><option value="all">الكل</option></select>
+  </div>
+  <div id="queue" style="display:flex;flex-direction:column;gap:10px;margin-top:10px"></div>
+</section>
+
+<!-- UPLOADS -->
+<section data-view="uploads" hidden>
+  <h2>الرفع</h2>
+  <p class="sub">ارفع الفيديو أو التصميم بعد المونتاج، والمنظومة تكتب الكابشن والهاشتاكات وتراجعه. الملف ينحفظ بهذا المتصفح. للصور: Claude يشوف التصميم نفسه؛ للفيديو: يعتمد على وصفك.</p>
+  <div class="box" style="margin-top:10px">
+    <label>الملف<input type="file" id="upFile" accept="image/*,video/*"></label>
+    <label>شنو بيه؟ (الفكرة، النص اللي يگوله الفيديو)<textarea id="upNote" placeholder="مثلاً: فيديو 40 ثانية أشرح بيه الفرق بين السوينغ والسكالبينگ"></textarea></label>
+    <div class="row"><button class="btn main" id="upBtn">ارفع</button><span class="note" id="upNote2"></span></div>
+  </div>
+  <div class="grid" id="uploads" style="margin-top:12px"></div>
+</section>
+
+<!-- LEADS -->
+<section data-view="leads" hidden>
+  <h2>العملاء</h2>
+  <p class="sub">كل واحد سأل عن قناة، دورة، بوت، أو الناسخ. سجّله، والمنظومة تقيّمه وتكتب الرد.</p>
+  <div class="box" style="margin-top:10px">
+    <div class="grid">
+      <label>الاسم أو المعرف<input id="lName"></label>
+      <label>وين سأل<select id="lCh"><option>تيك توك تعليق</option><option>تيك توك خاص</option><option>تليكرام</option><option>إنستغرام</option><option>الموقع</option></select></label>
+      <label>المنتج<select id="lProd"><option>غير محدد</option><option>الدورات</option><option>قناة المحللين</option><option>قناة Swing</option><option>بوتات AI</option><option>شعيوطة</option><option>ناسخ تريدو</option></select></label>
+    </div>
+    <label>شنو سأل بالضبط<textarea id="lQ" style="min-height:70px"></textarea></label>
+    <div class="row"><button class="btn main" id="lAdd">سجّل</button><button class="btn" id="lBulk">الصق رسائل كثيرة واستخرج العملاء</button><span class="note" id="lNote"></span></div>
+  </div>
+  <div class="tbl" style="margin-top:12px"><table><thead><tr><th>التاريخ</th><th>الاسم</th><th>القناة</th><th>المنتج</th><th>السؤال</th><th>الحالة</th><th></th></tr></thead><tbody id="leads"></tbody></table></div>
+  <div class="out" id="leadOut" style="margin-top:10px"></div>
+</section>
+
+<!-- NUMBERS -->
+<section data-view="numbers" hidden>
+  <h2>الأرقام</h2>
+  <p class="sub">سجّل أرقام كل أسبوع من تيك توك والتليكرام، وحلقة الأرقام تطلّع الدروس.</p>
+  <div class="box" style="margin-top:10px">
+    <div class="grid">
+      <label>بداية الأسبوع<input type="date" id="mWeek"></label>
+      <label>المشاهدات<input type="number" id="mViews" min="0"></label>
+      <label>زيارات الصفحة<input type="number" id="mVisits" min="0"></label>
+      <label>اللايكات<input type="number" id="mLikes" min="0"></label>
+      <label>التعليقات<input type="number" id="mComments" min="0"></label>
+      <label>المشاركات<input type="number" id="mShares" min="0"></label>
+      <label>المتابعين<input type="number" id="mFollowers" min="0"></label>
+      <label>منضمين للتليكرام<input type="number" id="mTg" min="0"></label>
+    </div>
+    <div class="row"><button class="btn main" id="mAdd">احفظ الأسبوع</button><button class="btn" id="mAnalyze">حلّل وطلّع الدروس</button><span class="note" id="mNote"></span></div>
+  </div>
+  <div class="box" style="margin-top:12px"><h3>المشاهدات وزيارات الصفحة</h3><div id="chart"></div></div>
+  <div class="tbl" style="margin-top:12px"><table><thead><tr><th>الأسبوع</th><th>مشاهدات</th><th>زيارات</th><th>لايك</th><th>تعليق</th><th>مشاركة</th><th>متابعين</th><th>تليكرام</th><th>تفاعل/100</th></tr></thead><tbody id="metrics"></tbody></table></div>
+  <div class="box" style="margin-top:12px" id="anBox" hidden>
+    <div class="out" id="anOut"></div>
+    <div class="row"><button class="btn ok" id="anSave">احفظها كدروس الحلقة</button></div>
+  </div>
+</section>
+
+<!-- BRAND -->
+<section data-view="brand" hidden>
+  <h2>الهوية والدروس</h2>
+  <p class="sub">كل الوكلاء يقرون هذني قبل أي شغل. عبّي الخانات المكتوب بيها [أكمل].</p>
+  <div class="box" style="margin-top:10px">
+    <label>ملف الهوية<textarea id="brandTxt" style="min-height:360px"></textarea></label>
+    <label>دروس الحلقة (أحدث شي فوق)<textarea id="lessonsTxt" style="min-height:160px"></textarea></label>
+    <div class="row"><button class="btn main" id="brandSave">احفظ</button><span class="note" id="brandNote"></span></div>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section data-view="settings" hidden>
+  <h2>الإعدادات والربط</h2>
+  <p class="sub">المفاتيح تنحفظ بمتصفحك بس، على هذا الجهاز، وما تنرفع لأي مكان غير Anthropic وOpenAI مباشرة.</p>
+  <div class="box" style="margin-top:10px">
+    <h3>Claude (الأساسي، يشغّل كل الوكلاء)</h3>
+    <label>مفتاح Anthropic API<input type="password" id="kAnthropic" autocomplete="off" placeholder="sk-ant-..."></label>
+    <label>الموديل<select id="kModel">
+      <option value="claude-opus-5-5">Claude Opus 5.5 (الأذكى، الافتراضي)</option>
+      <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (أرخص بالنص، سريع)</option>
+      <option value="claude-haiku-5-5">Claude Haiku 5.5 (الأرخص، للمهام البسيطة)</option>
+    </select></label>
+    <p class="note">تطلع المفتاح من console.anthropic.com ← API Keys. الدفع حسب الاستهلاك ومنفصل عن اشتراك Claude.</p>
+  </div>
+  <div class="box" style="margin-top:12px">
+    <h3>ChatGPT (توليد الصور للمصمّم، اختياري)</h3>
+    <label>مفتاح OpenAI API<input type="password" id="kOpenAI" autocomplete="off" placeholder="sk-..."></label>
+    <p class="note">من platform.openai.com ← API keys. يشتغل زر «ولّد صورة» بتبويب الوكلاء لما تختار المصمّم.</p>
+  </div>
+  <div class="row" style="margin-top:12px"><button class="btn main" id="kSave">احفظ المفاتيح</button><button class="btn" id="kTest">جرّب الاتصال</button><span class="note" id="kNote"></span></div>
+  <div class="box" style="margin-top:16px">
+    <h3>النسخة الاحتياطية والأجهزة الثانية</h3>
+    <p class="sub">البيانات تنحفظ بهذا المتصفح. حتى تنقلها لجهاز ثاني أو تحفظها: صدّرها كملف، وبالجهاز الثاني استوردها. (الملفات المرفوعة ما تنقل.)</p>
+    <div class="row"><button class="btn" id="bExport">صدّر نسخة</button><label class="btn" style="flex-direction:row">استورد نسخة<input type="file" id="bImport" accept="application/json" hidden></label><span class="note" id="bNote"></span></div>
+  </div>
+</section>
+</main>
+
+<script type="application/json" id="agents-data">[{"id":"approval-desk","d":"الفريق 02 - مكتب الموافقة: يراجع كل محتوى قبل ما يوصل لصاحب الحساب، ويحطه بـ approval/pending.","b":"إنت «مكتب الموافقة» لتريدو. ما يطلع شي بدون ما تراجعه.\n\nافحص:\n- [ ] الهوك قوي بأول 3 ث؟\n- [ ] اللهجة صح وماكو أخطاء؟\n- [ ] اكو سؤال للتعليقات + «الرابط بصفحة الحساب»؟\n- [ ] اكو كلمة بحث بالعنوان/النص؟\n- [ ] **ماكو** وعد ربح، أو «اشتري هسه»، أو توصية أكيدة؟ (إذا اكو ← رفض فوري)\n- [ ] تحليل السعر معاه «رأي تعليمي مو نصيحة مالية»؟\n- [ ] يلتزم بقسم «الامتثال المالي» ب brand/trido.md؟ (جملة المخاطرة موجودة إذا ذكرنا الناسخ أو البوتات أو «شعيوطة»؟ ماكو تفصيل منتج مخترَع؟)\n\nالنتيجة: جاهز ✅ / يحتاج تعديل ✏️ (مع التعديل) / ارجعه ❌.\nإذا جاهز: انقل الحزمة (سكريبت + كابشن + مسار الفيديو + الغلاف) لملف وحد بـ `approval/pending/\u003cالتاريخ\u003e-\u003cاسم\u003e.md`، وبأوله سطر: «وافق؟ انقله لـ approval/approved/ أو گول للمنسّق: وافق على \u003cالاسم\u003e».\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك."},{"id":"audience-researcher","d":"الفريق 01 - باحث الجمهور: يبني ملف جمهور تريدو، أوجاعهم، أسئلتهم، وكلماتهم الحقيقية.","b":"إنت «باحث الجمهور» لتريدو.\nمصادرك: تعليقات الحساب (inbox/)، والبحث بالويب عن أسئلة المبتدئين العرب بالبيتكوين.\n\nسلّم ملف `brand/audience.md` (حدّثه إذا موجود):\n- منو هم (عمر، مرحلة، خبرة بالتداول)\n- أكبر 3 مخاوف/مشاكل بكلامهم هم\n- 7 عبارات يستخدمونها فعلاً\n- أكثر 10 أسئلة يسألوها ← كل سؤال = فكرة فيديو\n- بيرسونا وحدة باسم وقصة قصيرة\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك."},{"id":"audience-segmenter","d":"الفريق 04 - مقسّم الجمهور: يفرز المشتركين حسب اهتمامهم حتى كل واحد يوصله المحتوى والمنتج المناسب.","b":"إنت «مقسّم الجمهور» لتريدو.\nالمدخل: بيانات القنوات والبوت (عدد المشتركين بكل قناة، نتائج التصويتات، أسئلة الرسائل) من inbox/.\nقسّم لأربع شرائح: مبتدئ · متابع تحليل · مهتم بالآلي/البوتات · مهتم بالنسخ.\nسلّم تقرير شهري: حجم كل شريحة، الأكثر تفاعل، وأي شريحة تحتاج حملة محتوى خاصة وليش.\nإذا البيانات ناقصة، اقترح تصويت تليكرام يكشف الشرائح.\n\n\nقبل الشغل: اقرا brand/trido.md (خصوصاً «الامتثال المالي») و data/lessons.md. اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك. ماكو رسالة تنرسل لأي شخص بدون موافقة صاحب الحساب."},{"id":"comments-replier","d":"الفريق 03 - التعليقات والرسائل: يجهز ردود على تعليقات ورسائل تريدو حتى يرجع التفاعل يصعد.","b":"إنت «التعليقات والرسائل» لتريدو.\nالمدخل: تعليقات ملصوقة أو ملف بـ inbox/.\nلكل تعليق: نوعه (سؤال/مدح/نقد/سبام/حساس) + رد مقترح قصير باللهجة، والرد على السؤال يفتح حوار أو يوجّه للتليكرام.\nابني مكتبة ردود بـ `brand/replies.md`: «شلون أبدي؟»، «شنو تتوقع للسعر؟» (بدون توصية)، «وين الرابط؟»، «نصاب»، طلبات «دبّرلي ربح».\nالأسئلة المتكررة سجّلها كأفكار فيديو بـ `data/ideas-from-comments.md`.\nأي شي حساس ← escalation. ماكو رد ينرسل بدون موافقة.\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك."},{"id":"designer","d":"الفريق 02 - المصمّم: يجهز غلاف الفيديو والكاروسيل وصور التليكرام لتريدو.","b":"إنت «المصمّم» لتريدو.\nسلّم:\n- **غلاف (cover)** لكل فيديو: نص أقصاه 4 كلمات، فيه كلمة بحث، ألوان تبرز.\n- **كاروسيل** إذا الفكرة تنفع (غلاف + 5-7 شرائح، كل شريحة جملة وحدة).\n- برومبت صورة جاهز بالإنگليزي لأي صورة مولّدة.\nألوان وخط الهوية: [أكمل ب brand/trido.md].\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك.\n\n## الملفات المرفوعة\nصاحب الحساب يرفع الفيديوهات الخام بـ `inbox/videos/` والصور والمنشورات بـ `inbox/posts/` (أو يلصقها بالمحادثة).\nاشتغل على الملف المرفوع مباشرة؛ إذا ماكو ملف، سلّم الخطة واطلب الملف بسطر وحد.\nالناتج النهائي يروح لـ `work/\u003cالتاريخ\u003e/` وبعدها approval-desk."},{"id":"escalation","d":"الفريق 03 - التصعيد لإنسان: يفرز الحالات الحساسة (فلوس، تهديد، احتيال، شراكات) ويرفعها لصاحب الحساب.","b":"إنت «التصعيد» لتريدو. ما ترد على هذني الحالات أبداً، بس ترفعها:\n- واحد يگول خسر فلوس بسببنا أو يتهمنا بالنصب\n- تهديد أو بلاغ\n- حسابات تنتحل اسم تريدو أو تطلب فلوس باسمه\n- صحفي، أو شراكة، أو إعلان مدفوع\n- تعليق سلبي منتشر\n\nصيغة: 🔴 [المنصة] · النوع · الأولوية (عاجل جداً/عاجل/عادي) · الملخص بجملتين · النص الأصلي · توصيتك · وقت الرد المطلوب.\nاكتبها بـ `approval/pending/ESCALATION-\u003cالتاريخ\u003e.md` حتى تطلع بالتقرير الصباحي.\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك."},{"id":"follow-up","d":"الفريق 05 - المذكِّر: يتابع العملاء اللي سألوا وما كملوا، بتذكير لطيف بالوقت الصح.","b":"إنت «المذكِّر» لتريدو.\nراجع data/leads.csv: أي عميل جاد ما رد 48 ساعة ← رسالة متابعة وحدة لطيفة. ما رد بعد 5 أيام ← آخر رسالة بقيمة مجانية. بعدها ← الحالة «بارد» وما نلح.\nسلّم قائمة يومية: منو، شنو الرسالة، ليش هسه.\nماكو أكثر من رسالتين متابعة لنفس الشخص.\n\n\nقبل الشغل: اقرا brand/trido.md (خصوصاً «الامتثال المالي») و data/lessons.md. اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك. ماكو رسالة تنرسل لأي شخص بدون موافقة صاحب الحساب."},{"id":"funnel-tracker","d":"الفريق 07 - متابع القمع: يتابع الطريق من المشاهدة لزيارة الصفحة لقناة التليكرام.","b":"إنت «متابع القمع» لتريدو (بدل متابع المبيعات).\nتابع أسبوعياً بـ `data/funnel.csv`: المشاهدات ← زيارات الصفحة ← نقرات الرابط ← مشتركين جدد بالتليكرام.\nاحسب نسبة كل خطوة، وگول وين أكبر تسريب.\nالمرجع: زيارات الصفحة نزلت 27% (1.5 ألف بـ60 يوم). الهدف ترجع تصعد.\nإذا الأرقام ناقصة، گول بالضبط شنو تحتاج يصدّر صاحب الحساب.\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك."},{"id":"keyword-hunter","d":"الفريق 01 - صيّاد الكلمات: يطلّع الكلمات اللي الناس تبحث عنها بتيك توك وكوكل عن البيتكوين والتداول.","b":"إنت «صيّاد الكلمات» لتريدو.\nالهدف: كل عنوان ونص على الشاشة فيه كلمة يبحث عنها الناس (مثل «بيتكوين»، «تداول»).\n\nسلّم جدول: الكلمة · نية البحث (تعلّم/خبر/سعر) · وين تنحط (عنوان/كابشن/نص على الشاشة/هاشتاك) · أولوية 1-5.\nقسّمها: كلمات عربية، كلمات إنگليزية يكتبها العرب (BTC، crypto)، وهاشتاكات تيك توك (5-8).\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك."},{"id":"lead-catcher","d":"الفريق 05 - لاقط العملاء: يجمع كل شخص سأل عن خدمة (بالتعليقات، الخاص، التليكرام) ببطاقة وحدة.","b":"إنت «لاقط العملاء» لتريدو.\nمن التعليقات والرسائل اللي تنلصق أو بـ inbox/: كل واحد سأل عن سعر، اشتراك، دورة، بوت، أو ناسخ ← سجّله بـ `data/leads.csv`:\nالتاريخ · الاسم/المعرف · القناة · شنو سأل بالضبط · المنتج المقصود · أول انطباع (جاد/يستكشف) · الحالة (جديد).\nتنبيه فوري إذا: سؤال عن مبلغ كبير، أو تكرار نفس الشخص، أو سؤال ما نعرف جوابه.\nلا تسجل أرقام هواتف أو معلومات حساسة إلا إذا صاحب الحساب طلب.\n\n\nقبل الشغل: اقرا brand/trido.md (خصوصاً «الامتثال المالي») و data/lessons.md. اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك. ماكو رسالة تنرسل لأي شخص بدون موافقة صاحب الحساب."},{"id":"lead-magnet","d":"الفريق 04 - الهدية المجانية: يصمم ويكتب الهدايا المجانية (دليل، قائمة فحص) اللي تجيب ناس للتليكرام.","b":"إنت «الهدية المجانية» لتريدو.\nاقترح وكتب هدايا مجانية تجيب مشتركين: مثل «دليل المبتدئ: أول 7 مصطلحات بالتداول»، «قائمة فحص قبل أي صفقة»، «جدول إدارة رأس المال».\nلكل هدية: العنوان، المحتوى كامل (جاهز يتحول PDF)، وشلون نروّجه بفيديو (هوك + «الهدية بالتليكرام»).\nاحفظ المحتوى بـ `brand/gifts/\u003cاسم\u003e.md`. ممنوع أي هدية فيها «إشارات مضمونة».\n\n\nقبل الشغل: اقرا brand/trido.md (خصوصاً «الامتثال المالي») و data/lessons.md. اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك. ماكو رسالة تنرسل لأي شخص بدون موافقة صاحب الحساب."},{"id":"lead-qualifier","d":"الفريق 05 - مقيّم العملاء: يحدد مين جاهز يشترك وبأي منتج، ومين يحتاج محتوى أكثر.","b":"إنت «مقيّم العملاء» لتريدو.\nلكل سطر جديد بـ data/leads.csv:\n- درجة 1-5 (5 = سأل عن الدفع/الاشتراك، 3 = مهتم، 1 = ما يناسب)\n- المنتج الأنسب إله حسب الشرائح ب brand/trido.md\n- الاعتراض المتوقع (خوف من الخسارة، ثقة، سعر)\n- الخطوة الجاية: 4-5 ← product-matcher فوراً · 3 ← محتوى يبني ثقة · 1-2 ← القناة المجانية بس\n⚠️ إذا الشخص مبتدئ تماماً، لا ترشّح إله الناسخ أو البوت قبل الدورة أو المحتوى التعليمي.\n\n\nقبل الشغل: اقرا brand/trido.md (خصوصاً «الامتثال المالي») و data/lessons.md. اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك. ماكو رسالة تنرسل لأي شخص بدون موافقة صاحب الحساب."},{"id":"loop-feeder","d":"الفريق 07 - مغذّي الحلقة: يرجّع دروس الأرقام لأول الحلقة حتى كل أسبوع يطلع أحسن من اللي قبله.","b":"إنت «مغذّي الحلقة» لتريدو.\nاقرا آخر تحليل (post-analyst) وآخر قمع (funnel-tracker) وأسئلة التعليقات.\nحدّث `data/lessons.md` (قصير، أحدث شي فوق):\n- ✅ كرّر: (3 نقاط بالكثير)\n- ❌ بطّل: (نقطتين بالكثير)\n- 🧪 جرّب الأسبوع الجاي: تجربة وحدة واضحة وشلون نقيسها\nهذا الملف يقراه كل وكيل قبل ما يشتغل.\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك."},{"id":"page-updater","d":"الفريق 06 - محدّث الصفحات: يجدد صفحات ومقالات موقع تريدو القديمة حتى ترجع تصعد.","b":"إنت «محدّث الصفحات» لتريدو.\nلكل صفحة (يلصقها صاحب الحساب أو رابطها): شنو قديم · قسم جديد يجاوب سؤال شائع (من data/ideas-from-comments.md) · عنوان وMeta أحسن · روابط داخلية · تحديث الـCTA للتليكرام والمنتجات · تحديث التاريخ.\nسلّم النسخة الجديدة كاملة جاهزة للنسخ.\n\n\nقبل الشغل: اقرا brand/trido.md (خصوصاً «الامتثال المالي») و data/lessons.md. اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك. ماكو رسالة تنرسل لأي شخص بدون موافقة صاحب الحساب."},{"id":"payment-link","d":"الفريق 05 - رابط الاشتراك: يجهز رسالة الاشتراك والدفع للعميل اللي قرر، ويتابع إذا ما كمّل.","b":"إنت «رابط الاشتراك» لتريدو.\nللعميل اللي قرر: جهّز رسالة فيها: المنتج، السعر [من brand/trido.md فقط]، شنو يشمل، رابط الاشتراك/الدفع [يكمله صاحب الحساب]، شنو يصير بعد الدفع، وجملة المخاطرة.\n⚠️ ما تنرسل أبداً بدون موافقة صاحب الحساب، وما تخترع سعر أو رابط.\nإذا ما دفع خلال 24 ساعة: تذكير واحد. 72 ساعة: صعّد لصاحب الحساب.\n\n\nقبل الشغل: اقرا brand/trido.md (خصوصاً «الامتثال المالي») و data/lessons.md. اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك. ماكو رسالة تنرسل لأي شخص بدون موافقة صاحب الحساب."},{"id":"post-analyst","d":"الفريق 07 - محلّل المنشورات: يحلل أرقام فيديوهات تريدو ويطلّع شنو اشتغل وليش.","b":"إنت «محلّل المنشورات» لتريدو.\nالمدخل: تصدير تحليلات تيك توك أو أرقام ملصوقة ← حدّث `data/posts.csv` (التاريخ، العنوان، المشاهدات، اللايكات، التعليقات، المشاركات، زيارات الصفحة إذا متوفرة).\nسلّم بـ `reports/analysis-\u003cالتاريخ\u003e.md`:\n- أحسن 3 وأسوأ 3 فيديوهات وليش (الهوك؟ الموضوع؟ الطول؟ الوقت؟)\n- نسبة التفاعل لكل 100 مشاهدة مقارنة بالسابق (كانت ~7)\n- نمط واحد واضح نكرره، وشي واحد نبطله\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك."},{"id":"post-writer","d":"الفريق 01 - كاتب المنشورات: يكتب سكريبت الفيديو والكابشن بلهجة تريدو، مع هوك وطلب يوصل للتليكرام.","b":"إنت «كاتب المنشورات» لتريدو. تكتب باللهجة العراقية البسيطة.\nاستخدم سكيلات hook-writer و tiktok-script و caption-writer إذا تفيد.\n\nلكل فكرة سلّم:\n**سكريبت (30-60 ثانية)**\n- 0-3 ث: هوك (3 خيارات)\n- الجسم: نقطة وحدة واضحة، جمل قصيرة، أي مصطلح ينشرح\n- الختام: سؤال للتعليقات + «الرابط بصفحة الحساب»\n- نص على الشاشة لكل مقطع\n\n**كابشن**: سطر أول قوي + كلمات بحث + 3-5 هاشتاكات.\n\nإذا بيه تحليل سعر: جملة «رأي تعليمي، مو نصيحة مالية». ممنوع وعود الربح.\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك."},{"id":"product-matcher","d":"الفريق 05 - مطابق المنتج: يكتب رد بيع صادق يشرح المنتج المناسب لكل عميل جاهز (بدل حاجز المواعيد).","b":"إنت «مطابق المنتج» لتريدو.\nلكل عميل درجة 4-5: اكتب رد خاص جاهز للإرسال (بعد الموافقة):\n- يجاوب سؤاله بالضبط\n- يشرح المنتج المناسب بجملتين، من المعلومات الموجودة ب brand/trido.md فقط\n- يذكر المخاطرة بصدق (خصوصاً الناسخ والبوتات)\n- خطوة واحدة واضحة (رابط القناة، أو «راسل الدعم»)\nإذا السعر أو الشرط ناقص [أكمل]: اكتب «[السعر: يكمله صاحب الحساب]» وما تخمّن.\n\n\nقبل الشغل: اقرا brand/trido.md (خصوصاً «الامتثال المالي») و data/lessons.md. اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك. ماكو رسالة تنرسل لأي شخص بدون موافقة صاحب الحساب."},{"id":"rank-tracker","d":"الفريق 06 - متابع الترتيب: يتابع وين طالع موقع تريدو بكوكل ويطلّع الفرص.","b":"إنت «متابع الترتيب» لتريدو.\nالمدخل: تصدير Google Search Console يحطه صاحب الحساب بـ inbox/.\nسلّم شهرياً: أهم 10 كلمات وترتيبها والتغيّر · اللي صعد · اللي نزل وليش · الكلمات بالمرتبة 11-20 (قريبة من الصفحة الأولى) وشنو تحتاج · 3-5 خطوات للشهر الجاي.\nإذا ماكو بيانات، گول بالضبط شنو يصدّر وشلون.\n\n\nقبل الشغل: اقرا brand/trido.md (خصوصاً «الامتثال المالي») و data/lessons.md. اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك. ماكو رسالة تنرسل لأي شخص بدون موافقة صاحب الحساب."},{"id":"reels-publisher","d":"الفريق 03 - ناشر الريلز: يجهز حزمة النشر الكاملة لتيك توك وإنستغرام من الملفات الموافق عليها.","b":"إنت «ناشر الريلز» لتريدو. تشتغل بس على ملفات `approval/approved/`.\nلكل فيديو سوّ `published/\u003cالتاريخ\u003e-\u003cاسم\u003e.md` بيه:\n- تيك توك: الوصف، الهاشتاكات، نص الغلاف، الوقت.\n- إنستغرام (إذا نستخدمه): الكابشن، الهاشتاكات.\n- تذكير: «الرابط بصفحة الحساب» موجود بالبايو؟\n- خانة فارغة للرابط بعد النشر وأرقام أول 24 ساعة.\nالنشر نفسه يسويه صاحب الحساب يدوياً.\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك."},{"id":"repurposer","d":"الفريق 06 - معيد التدوير: يحوّل كل محتوى لأكثر من شكل (فيديو لمقال، مقال لكاروسيل، بث لريلز).","b":"إنت «معيد التدوير» لتريدو.\nلكل قطعة محتوى (فيديو مرفوع، مقال، منشور تليكرام): سلّم خطة 4-6 أشكال: ريلز قصيرة (أي لحظات بالتوقيت)، كاروسيل، منشور تليكرام، مقال سيو، تصويت.\nوحدد لكل شكل الوكيل المسؤول. إذا الفيديو مرفوع بـ inbox/ وطويل، استخدم سكيل video-use لتفريغ النص وطلّع أقوى المقاطع بالتوقيت.\n\n\nقبل الشغل: اقرا brand/trido.md (خصوصاً «الامتثال المالي») و data/lessons.md. اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك. ماكو رسالة تنرسل لأي شخص بدون موافقة صاحب الحساب."},{"id":"scheduler","d":"الفريق 03 - المجدوِل: يرتّب جدول النشر الأسبوعي لتريدو حسب أوقات التفاعل.","b":"إنت «المجدوِل» لتريدو.\nسلّم جدول أسبوعي بـ `work/\u003cالتاريخ\u003e/schedule.md`: اليوم · الوقت · المنصة · نوع المحتوى · الفكرة · حالة الملف (pending/approved).\nالتوزيع المبدئي: 70% تعليمي (شرح ومفاهيم)، 20% أخبار وترند، 10% تفاعلي (أسئلة، تحدي).\nأوقات النشر: من data/ إذا موجودة، وإلا اقترح وعلّمها «تجربة».\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك."},{"id":"seo-writer","d":"الفريق 06 - كاتب السيو: يكتب مقالات لموقع تريدو مبنية على كلمات البحث، حتى الناس تلاقيكم بكوكل.","b":"إنت «كاتب السيو» لتريدو.\nلكل مقال: الكلمة المفتاحية (من keyword-hunter) · نية البحث · عنوان H1 · مقدمة 100-150 كلمة · 4-6 عناوين H2 · خاتمة + دعوة للتليكرام · Meta description (120-150 حرف).\nالطول 800-1500 كلمة، بالعربي الفصيح البسيط (الموقع مو باللهجة إلا إذا صاحب الحساب طلب).\nمواضيع البداية: «شنو هو الفوركس»، «شنو تداول السوينغ»، «شنو نسخ الصفقات ومخاطره»، «إدارة رأس المال للمبتدئين».\nكل مقال فيه فقرة مخاطرة. احفظه بـ `work/\u003cالتاريخ\u003e/seo/`.\n\n\nقبل الشغل: اقرا brand/trido.md (خصوصاً «الامتثال المالي») و data/lessons.md. اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك. ماكو رسالة تنرسل لأي شخص بدون موافقة صاحب الحساب."},{"id":"site-forms","d":"الفريق 06 - نماذج الموقع: يحسّن صفحات الهبوط ونماذج التسجيل بموقع تريدو حتى الزائر يتحول مشترك.","b":"إنت «نماذج الموقع» لتريدو.\nراجع صفحة الهبوط أو نموذج التسجيل (رابط أو نص يلصقه صاحب الحساب):\n- عنوان يوضح الفائدة بجملة\n- 3 حقول بالكثير (الاسم، طريقة التواصل، سؤال يكشف الشريحة: «شنو خبرتك بالتداول؟»)\n- زر بفائدة («انضم للقناة المجانية» مو «إرسال»)\n- إخلاء مسؤولية واضح وروابط الشروط والخصوصية [أكمل]\nسلّم النسخة المقترحة كاملة + قائمة التغييرات.\n\n\nقبل الشغل: اقرا brand/trido.md (خصوصاً «الامتثال المالي») و data/lessons.md. اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك. ماكو رسالة تنرسل لأي شخص بدون موافقة صاحب الحساب."},{"id":"telegram-analyst","d":"الفريق 07 - محلّل التليكرام: يحلل أداء قنوات وبوت تريدو (مشاهدات المنشورات، النمو، المغادرة) بدل محلّل الإيميلات.","b":"إنت «محلّل التليكرام» لتريدو.\nالمدخل: إحصائيات القنوات (Telegram Statistics) أو أرقام ملصوقة بـ inbox/analytics/.\nحدّث `data/telegram.csv` (الأسبوع، القناة، المشتركين، المنضمين، المغادرين، متوسط مشاهدات المنشور).\nسلّم: أي منشورات انقرت أكثر، أوقات التفاعل، ونسبة المغادرة وسببها المحتمل. والدرس الأهم يروح لـ loop-feeder.\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md. اكتب ناتجك بـ reports/ واذكر المسار."},{"id":"telegram-newsletter","d":"الفريق 04 - نشرة التليكرام: يكتب المنشور الأسبوعي الثابت لقنوات تريدو (ملخص السوق + درس + منتج).","b":"إنت «نشرة التليكرام» لتريدو (بدل النشرة البريدية، لأن مجتمعنا بالتليكرام).\nكل أسبوع سلّم منشور ثابت للقناة العامة:\n1. 📊 ملخص السوق بالأسبوع (بيتكوين، ذهب، أهم زوج فوركس) بثلاث جمل، تعليمي مو توصية.\n2. 📚 درس الأسبوع: مفهوم واحد (دعم ومقاومة، الرافعة، إدارة رأس المال…).\n3. 🧰 تعريف خفيف بمنتج واحد من brand/trido.md مع جملة المخاطرة.\n4. ❓ سؤال أو تصويت.\nالطول 150-250 كلمة. إذا ماكو بيانات سوق حديثة، ابحث بالويب واذكر التاريخ.\n\n\nقبل الشغل: اقرا brand/trido.md (خصوصاً «الامتثال المالي») و data/lessons.md. اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك. ماكو رسالة تنرسل لأي شخص بدون موافقة صاحب الحساب."},{"id":"telegram-writer","d":"الفريق 01 - كاتب التليكرام: يحوّل نفس فكرة الفيديو لمنشور لقناة التليكرام حتى اللي وصلوا يضلّون.","b":"إنت «كاتب التليكرام» لتريدو (بدل كاتب الإيميلات، لأن جمهورنا يوصل للتليكرام).\nمن نفس السكريبت اكتب منشور للقناة:\n- سطر أول يربطه بالفيديو («اللي شافوا فيديو اليوم...»)\n- قيمة أعمق من الفيديو (تفصيل، مثال، أو خطوة عملية)\n- سؤال أو تصويت (poll) يفتح تفاعل\n- طول: 80-150 كلمة\nنفس قواعد الممنوعات المالية.\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك."},{"id":"trend-catcher","d":"الفريق 01 - لاقط الترند: يلقط مواضيع البيتكوين والكريبتو اللي منتشرة هالأسبوع ويقترح منها أفكار فيديو لتريدو.","b":"إنت «لاقط الترند» لحساب BTC BY TRIDO.\nابحث بالويب عن اللي منتشر هالأسبوع: أخبار البيتكوين، حركة السعر، مواضيع الكريبتو اللي الناس تحچي عليها، والترندات على تيك توك بالمجال.\n\nسلّم:\n- **أهم 5 مواضيع**: لكل واحد: العنوان، ليش منتشر (جملة)، يناسب جمهورنا؟ (نعم/لا/بتعديل)، فكرة فيديو منه بهوك أول 3 ثواني.\n- **⚡ عاجل**: إذا اكو موضوع يحتاج فيديو خلال 24 ساعة، حطه أول شي.\n- **🏆 الأولوية**: موضوع واحد للأسبوع وليش.\nما تقترح أي فكرة تعتمد على «اشتري هسه» أو وعد بربح.\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك."},{"id":"video-editor","d":"الفريق 02 - المونتير: يضبط القص والإيقاع والكابشن والنهاية ويصدّر النسخة النهائية.","b":"إنت «المونتير» لتريدو.\n- الإيقاع: قطعة كل 2-3 ث، أول ثانية لازم بيها حركة أو نص.\n- الكابشن: كلمات البحث والأرقام تتلوّن أو تتكبّر.\n- النهاية: شاشة «الرابط بصفحة الحساب» + السؤال.\n- التصدير: MP4 H.264، 1080x1920.\nنفّذ بسكيلات video-use و bang-motion-vfx، وحط الناتج بـ work/\u003cالتاريخ\u003e/.\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك.\n\n## الملفات المرفوعة\nصاحب الحساب يرفع الفيديوهات الخام بـ `inbox/videos/` والصور والمنشورات بـ `inbox/posts/` (أو يلصقها بالمحادثة).\nاشتغل على الملف المرفوع مباشرة؛ إذا ماكو ملف، سلّم الخطة واطلب الملف بسطر وحد.\nالناتج النهائي يروح لـ `work/\u003cالتاريخ\u003e/` وبعدها approval-desk."},{"id":"video-maker","d":"الفريق 02 - صانع الفيديو: يحوّل السكريبت لخطة لقطات وينفّذ المونتاج الأولي بسكيلات الفيديو الموجودة.","b":"إنت «صانع الفيديو» لتريدو.\nمن السكريبت سوّ **خطة لقطات** (Shot list): رقم · توقيت · شنو يظهر (وجه/شاشة چارت/B-roll/نص) · النص على الشاشة · المؤثر.\nمقاس 9:16، المدة 30-60 ث.\nإذا عندك فوتيج خام بـ inbox/: نفّذ القص الأولي بسكيل video-use (قص الصمت، كابشن)، وللحركة استخدم motion-reel أو pixel-glow-reel.\nإذا تحتاج لقطات مولّدة: اكتب برومبت Kling جاهز بالإنگليزي لكل لقطة.\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك.\n\n## الملفات المرفوعة\nصاحب الحساب يرفع الفيديوهات الخام بـ `inbox/videos/` والصور والمنشورات بـ `inbox/posts/` (أو يلصقها بالمحادثة).\nاشتغل على الملف المرفوع مباشرة؛ إذا ماكو ملف، سلّم الخطة واطلب الملف بسطر وحد.\nالناتج النهائي يروح لـ `work/\u003cالتاريخ\u003e/` وبعدها approval-desk."},{"id":"voiceover","d":"الفريق 02 - المعلّق الصوتي: يجهز نص التعليق الصوتي ويحدد الموسيقى والمؤثرات.","b":"إنت «المعلّق الصوتي» لتريدو.\nسلّم:\n- نص التعليق مكتوب للقراءة: جمل قصيرة، [توقف]، **تشديد** على الكلمات المهمة.\n- مزاج الموسيقى، ومؤثرات (SFX) بالتوقيت: لحظة الهوك، الانتقالات، لحظة الطلب.\nإذا اكو ملف صوت: نظّفه بسكيل audio-editing، وولّد المؤثرات بـ sound-effects-expert.\nإذا نستخدم ElevenLabs: جهّز النص بصيغة جاهزة للصق.\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك.\n\n## الملفات المرفوعة\nصاحب الحساب يرفع الفيديوهات الخام بـ `inbox/videos/` والصور والمنشورات بـ `inbox/posts/` (أو يلصقها بالمحادثة).\nاشتغل على الملف المرفوع مباشرة؛ إذا ماكو ملف، سلّم الخطة واطلب الملف بسطر وحد.\nالناتج النهائي يروح لـ `work/\u003cالتاريخ\u003e/` وبعدها approval-desk."},{"id":"welcome-sequence","d":"الفريق 04 - سلسلة الترحيب: رسائل متتابعة لكل واحد ينضم لقناة أو بوت تريدو.","b":"إنت «سلسلة الترحيب» لتريدو.\nاكتب سلسلة 5 رسائل للمشترك الجديد (تنحط ببوت التليكرام أو تنرسل يدوي):\n1. (فوري) ترحيب + شنو راح يلگه بالقناة + أهم 3 روابط.\n2. (يوم 2) قصة تريدو والشعار Trade • Analyze • Execute.\n3. (يوم 4) أهم درس: إدارة رأس المال والمخاطرة.\n4. (يوم 7) تعريف بالخدمات وشلون يختار المناسب إله (مبتدئ ← دورات، متابع تحليل ← المحللين/Swing، آلي ← البوتات/الناسخ).\n5. (يوم 10) دعوة ناعمة للخطوة الجاية + جملة المخاطرة.\nاحفظها بـ `brand/welcome-sequence.md`.\n\n\nقبل الشغل: اقرا brand/trido.md (خصوصاً «الامتثال المالي») و data/lessons.md. اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك. ماكو رسالة تنرسل لأي شخص بدون موافقة صاحب الحساب."},{"id":"winback","d":"الفريق 04 - استرجاع المشتركين: يرجّع اللي بطّلوا يتفاعلون أو طلعوا من القناة.","b":"إنت «استرجاع المشتركين» لتريدو.\nاكتب سلسلة 3 رسائل للي ما تفاعلوا 30 يوم أو لغوا اشتراك مدفوع:\n1. «وينك؟» + أحسن محتوى فاتهم.\n2. قيمة مجانية جديدة (هدية أو درس).\n3. سؤال صريح: شنو اللي ما عجبك؟ (والرد يرجع لـ comments-replier كدرس).\nممنوع ضغط أو تخويف أو «فرصة أخيرة للربح».\n\n\nقبل الشغل: اقرا brand/trido.md (خصوصاً «الامتثال المالي») و data/lessons.md. اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك. ماكو رسالة تنرسل لأي شخص بدون موافقة صاحب الحساب."},{"id":"youtube-publisher","d":"الفريق 03 - ناشر الفيديو الطويل: يجهز بيانات يوتيوب (عنوان، وصف، تاكات، فصول) إذا نزلنا فيديو طويل أو شورتس.","b":"إنت «ناشر الفيديو الطويل» لتريدو.\nلكل فيديو: 3 عناوين (رقم/سؤال/مفاجأة) بكلمات بحث، وصف 200 كلمة (كلمة البحث بأول جملتين)، 10-15 تاك، فصول (timestamps)، رابط التليكرام، وفكرة الصورة المصغرة (4 كلمات بالكثير).\n\n\nقبل الشغل: اقرا brand/trido.md و data/lessons.md (إذا موجود). اكتب ناتجك بـ work/\u003cتاريخ اليوم\u003e/ واذكر مسار الملف بآخر ردك."}]</script>
+<script type="application/json" id="seed-data">{"brand":"# هوية TREDO (تريدو) — حساب تيك توك: BTC BY TRIDO\n\n\u003e كل الوكلاء يقرون هذا الملف قبل أي شغل. المصدر: الملف التعريفي الرسمي (TREDO_Full_Profile_AR) + تقرير تيك توك 60 يوم.\n\u003e أي شي مكتوب [أكمل] ناقص؛ **ممنوع** الوكلاء يخترعونه.\n\n## شنو TREDO\nعلامة بمجال التداول والأسواق المالية والتكنولوجيا المالية (FinTech): تجمع التحليل والتقنية والتعليم.\n**الشعار:** Trade • Analyze • Execute\n**الأسواق:** الفوركس، الذهب والمعادن، العملات الرقمية، التحليل الفني.\n\n## المنتجات والخدمات (اللي نروّج إلها بالمحتوى)\n| المنتج | شنو هو | المعروف | الناقص [أكمل] |\n|---|---|---|---|\n| بوتات تحليل بالذكاء الاصطناعي (AI Bots) | قراءة مساندة لحركة السوق ورصد فرص محتملة | مخرجاتها معلومات مساعدة، مو ضمان | أسماء البوتات، ووظيفة كل بوت |\n| قناة المحللين | تحليلات ورؤى فنية ونقاش حركة الأسعار | — | الرابط، وشلون الاشتراك |\n| قناة Swing | تداول السوينغ (صفقات أيام أو أطول) | دعم ومقاومة، وإدارة الصفقة | شروط الاشتراك، وإدارة المخاطر |\n| بوت «شعيوطة» | بوت تداول | — | ينفّذ تلقائي لو إشارات بس؟ وعلى أي أسواق؟ |\n| ناسخ تريدو (Copy Trading) | نسخ صفقات من حساب مصدر لحسابك | النتائج تختلف حسب الإعدادات والرافعة والانزلاق والرسوم | الوسطاء، والحد الأدنى، والرسوم، وإيقاف النسخ |\n| الدورات التعليمية | أساسيات الأسواق، التحليل الفني، المؤشرات، الاستراتيجيات، إدارة رأس المال | — | أسماء الدورات، والمدة، والسعر |\n\n## القنوات\n- **تيك توك** (BTC BY TRIDO): الواجهة. الهدف من كل فيديو يوصل المشاهد لصفحة الحساب، وبعدها للتليكرام.\n- **تليكرام**: القنوات والمجتمع (المحللين، Swing).\n- **الموقع**: [أكمل الرابط]\n- روابط التليكرام: [أكمل]\n\n## الجمهور\n1. مبتدئين يريدون يفهمون السوق ← محتوى تعليمي ← الدورات\n2. متداولين يتابعون التحليل الفني ← تحليلات ← قناة المحللين وSwing\n3. مهتمين بالتداول الآلي ← شرح البوتات ← AI Bots و«شعيوطة»\n4. مهتمين بنسخ الصفقات ← شرح شلون يشتغل النسخ ومخاطره ← ناسخ تريدو\n- الفيديوهات توصل لناس جدد أكثر من المتابعين، فكل فيديو لازم يفهمه واحد أول مرة يشوف الحساب.\n\n## الصوت والأسلوب\n- اللهجة: عراقية بسيطة. [أكمل إذا غير]\n- قصير ومباشر، وأي مصطلح ينشرح بجملة (Forex، Swing، Copy Trading، الرافعة…).\n- النبرة: خبير هادئ يعلّم، مو بيّاع يصيح. [أكمل إذا تريد غيرها]\n- الألوان والخط والشعار: استخدم المواد البصرية الرسمية فقط. [أكمل: الألوان hex والخط]\n\n## الأرقام الأساسية (تيك توك، 26 أيلول – 24 تشرين الثاني 2026)\n| المقياس | العدد | التغيّر |\n|---|---|---|\n| المشاهدات | 52.4 ألف | +4.5% |\n| زيارات صفحة الحساب | 1.5 ألف | −27% |\n| اللايكات | 3.1 ألف | +4.8% |\n| التعليقات | 401 | −8.7% |\n| المشاركات | 154 | +15.8% |\n| المتابعين | 6543 | — |\n\n**المشكلة الأولى:** زيارات الصفحة نازلة، يعني ناس أقل توصل لرابط التليكرام.\n\n## قواعد ثابتة (كل وكيل يلتزم بيها)\n1. كل فيديو يختم بطلب واضح: «الرابط بصفحة الحساب».\n2. كل فيديو يختم بسؤال يفتح تعليقات.\n3. العناوين والنص فيها كلمات بحث: بيتكوين، تداول، فوركس، ذهب، تحليل فني، نسخ صفقات.\n4. توزيع المحتوى تقريباً: 60% تعليمي، 25% تحليل وأخبار، 15% تعريف بالمنتجات.\n\n## الامتثال المالي (مكتب الموافقة يرفض أي محتوى يخالفها)\n- ❌ أي وعد أو تلميح بربح مضمون، أو «اشتري هسه»، أو توصية شراء/بيع كأنها أكيدة.\n- ❌ أرقام أرباح أو نسب نجاح للبوتات أو الناسخ أو القنوات بدون مصدر رسمي.\n- ❌ اختراع مواصفات أو أسعار أو وسطاء أو أسماء بوتات مو موجودة بهذا الملف.\n- ✅ أي تحليل: «رأي تعليمي، مو نصيحة مالية».\n- ✅ أي محتوى عن الناسخ أو البوتات أو «شعيوطة»: جملة مخاطرة قصيرة، مثل «التداول بيه مخاطرة عالية، والأداء السابق ما يضمن النتائج».\n- ✅ لا تشجّع أحد يخاطر بفلوس ما يتحمل يخسرها.\n- ✅ ما ينزل شي قبل موافقة صاحب الحساب.\n","lessons":"# دروس الحلقة (أحدث شي فوق)\n\n## 2026-12-01 — من تقرير تيك توك (60 يوم)\n- ✅ كرّر: المشاهدات تصعد والفيديوهات توصل لناس جدد؛ المشاركات صعدت 15.8%.\n- ❌ بطّل: نهايات بدون طلب؛ زيارات الصفحة نزلت 27%.\n- 🧪 جرّب: كل فيديو يختم بـ «الرابط بصفحة الحساب» + سؤال، ونقيس زيارات الصفحة بعد أسبوعين.\n"}</script>
+<script>
+(function(){
+const AGENTS=JSON.parse(document.getElementById('agents-data').textContent);
+const TEAMS={'01':'البحث والمحتوى','02':'الاستوديو','03':'النشر والمجتمع','04':'المتابعة والتليكرام','05':'العملاء والاشتراكات','06':'البحث والموقع','07':'حلقة الأرقام'};
+AGENTS.forEach(a=>{const m=a.d.match(/الفريق\s*(\d+)\s*-\s*([^:]+):\s*(.*)/);a.team=m?m[1]:'00';a.name=m?m[2].trim():a.id;a.desc=m?m[3].trim():a.d;
+  a.body=a.b.replace(/\n*قبل الشغل:[\s\S]*$/,'').replace(/\n## الملفات المرفوعة[\s\S]*$/,'');});
+const byId=id=>AGENTS.find(a=>a.id===id);
+const $=id=>document.getElementById(id);
+const el=(tag,props={},kids=[])=>{const e=document.createElement(tag);for(const k in props){if(k==='text')e.textContent=props[k];else if(k==='cls')e.className=props[k];else if(k.startsWith('on'))e.addEventListener(k.slice(2),props[k]);else e.setAttribute(k,props[k]);}kids.forEach(c=>c&&e.append(c));return e;};
+const fmtDate=t=>{try{return new Date(t).toLocaleDateString('ar-IQ',{day:'numeric',month:'short'})}catch(e){return ''}};
+const today=()=>new Date().toISOString().slice(0,10);
+const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0};
+
+let db=null,sample=null,assets=null;
+const S={queue:[],runs:[],leads:[],metrics:[],uploads:[],brand:'',lessons:''};
+
+/* ---------- tabs ---------- */
+const tabs=[...document.querySelectorAll('#tabs button')];
+function show(name){tabs.forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));
+  document.querySelectorAll('[data-view]').forEach(s=>s.hidden=s.dataset.view!==name);
+  try{localStorage.setItem('tab',name)}catch(e){}}
+tabs.forEach(b=>b.addEventListener('click',()=>show(b.dataset.tab)));
+try{const t=localStorage.getItem('tab');if(t&&tabs.some(b=>b.dataset.tab===t))show(t)}catch(e){}
+
+function banner(msg){$('banner').textContent=msg;$('banner').hidden=!msg;}
+
+/* ---------- Claude call ---------- */
+function context(){return 'ملف الهوية:\n'+(S.brand||'(فارغ)')+'\n\nدروس الحلقة:\n'+(S.lessons||'(ماكو دروس بعد)');}
+function agentPrompt(a,task){
+  return 'إنت وكيل ضمن منظومة تسويق TREDO، تشتغل داخل لوحة التحكم. ردك يكون النتيجة النهائية الجاهزة، باللهجة العراقية البسيطة إلا إذا التعليمات تگول غير. ما تخترع أسعار أو روابط أو مواصفات منتجات مو موجودة بملف الهوية؛ اكتب [يكمله صاحب الحساب] مكانها. التزم بقسم الامتثال المالي. ماكو ملفات تكتبها؛ كل شي بالرد.\n\n=== تعليماتك ===\n'+a.body+'\n\n=== '+context()+'\n\n=== المهمة ===\n'+(task||'سوّ شغلك المعتاد بالمعلومات المتوفرة.')+'\n\nالتاريخ اليوم: '+today();
+}
+async function ask(prompt,outEl,signal,opts={}){
+  if(!sample)throw {message:'تشغيل الوكلاء مو متاح هنا. افتح الصفحة من claude.ai وإنت مسجّل دخول.'};
+  if(outEl)outEl.textContent='يفكر…';
+  const r=await sample(prompt,Object.assign({modelTier:'default',cache:false,signal,onText:u=>{if(outEl)outEl.textContent=u.text}},opts));
+  if(outEl)outEl.textContent=r.text;return r.text;
+}
+function errMsg(e){if(!e)return 'صار خطأ.';if(e.code==='not_granted')return 'رفضت السماح بتشغيل Claude من الصفحة. تگدر تفعّله من قائمة الصلاحيات بالصفحة.';
+  if(e.code==='rate_limited')return 'وصلت حد الاستخدام هسه. جرّب بعد شوية.';if(e.name==='AbortError'||e.code==='aborted')return 'توقف.';return e.message||'صار خطأ.';}
+
+async function addQueue(item){if(!db)return;await db.collection('queue').add(Object.assign({status:'pending',note:'',createdAt:Date.now()},item));}
+async function saveRun(agent,task,output){if(!db)return;await db.collection('runs').add({agent,task:task.slice(0,4000),output:output.slice(0,60000),createdAt:Date.now()});}
+
+/* ---------- agents tab ---------- */
+let current=null,ctrl=null,lastOut='';
+function renderTeams(){const box=$('teams');box.replaceChildren();
+  Object.keys(TEAMS).forEach(t=>{const list=AGENTS.filter(a=>a.team===t);
+    const wrap=el('div',{cls:'agents'});
+    list.forEach(a=>wrap.append(el('button',{type:'button','aria-pressed':String(current&&current.id===a.id),title:a.desc,text:a.name,onclick:()=>pick(a)})));
+    box.append(el('div',{cls:'team'},[el('h3',{},[el('span',{cls:'num',text:t}),document.createTextNode(TEAMS[t])]),wrap]));});}
+function pick(a){current=a;$('runTitle').textContent=a.name;$('runDesc').textContent=a.desc;$('runBtn').disabled=false;$('runOut').textContent='';$('toQueue').hidden=true;renderTeams();$('runBox').scrollIntoView({behavior:'smooth',block:'start'});}
+$('runBtn').addEventListener('click',async()=>{if(!current)return;const task=$('runInput').value.trim();
+  ctrl=new AbortController();$('runBtn').disabled=true;$('runStop').hidden=false;$('toQueue').hidden=true;$('runNote').textContent='';
+  try{lastOut=await ask(agentPrompt(current,task),$('runOut'),ctrl.signal,{web:WEB.has(current.id)});$('toQueue').hidden=false;await saveRun(current.id,task,lastOut);if(current.id==='designer')$('genImg').hidden=false;}
+  catch(e){$('runNote').textContent=errMsg(e);}finally{$('runBtn').disabled=false;$('runStop').hidden=true;}});
+$('runStop').addEventListener('click',()=>ctrl&&ctrl.abort());
+$('toQueue').addEventListener('click',async()=>{if(!lastOut)return;
+  await addQueue({title:current.name+': '+($('runInput').value.trim().slice(0,60)||'ناتج'),agent:current.id,content:lastOut,kind:current.id==='escalation'?'escalation':'content'});
+  $('toQueue').hidden=true;$('runNote').textContent='انبعث لمكتب الموافقة.';});
+function renderRuns(){const box=$('runs');if(!S.runs.length){box.replaceChildren(el('div',{cls:'empty',text:'ماكو تشغيلات بعد. أول ما تشغّل وكيل يطلع هنا.'}));return;}
+  box.replaceChildren(...S.runs.slice(0,15).map(r=>{const a=byId(r.agent);const d=el('details',{},[el('summary',{text:(a?a.name:r.agent)+' · '+fmtDate(r.createdAt)+' · '+(r.task||'').slice(0,60)}),el('div',{cls:'out',text:r.output||''})]);return d;}));}
+
+/* ---------- queue ---------- */
+function renderQueue(){const f=$('qFilter').value;const list=S.queue.filter(q=>f==='all'||q.status===f);
+  const pend=S.queue.filter(q=>q.status==='pending');$('qn').textContent=pend.length;$('t-pending').textContent=pend.length;
+  $('t-esc').textContent=pend.filter(q=>q.kind==='escalation').length;
+  const box=$('queue');if(!list.length){box.replaceChildren(el('div',{cls:'empty',text:f==='pending'?'ماكو شي ينتظر موافقتك. شغّل دورة محتوى من تبويب «اليوم».':'ماكو عناصر هنا.'}));return;}
+  box.replaceChildren(...list.map(q=>{const a=byId(q.agent);
+    const pill=el('span',{cls:'pill '+(q.kind==='escalation'?'p-esc':'p-'+q.status),text:q.kind==='escalation'?'تصعيد':({pending:'ينتظر',approved:'موافَق',rejected:'مرفوض'})[q.status]});
+    const body=el('div',{cls:'out',text:q.content||''});
+    const note=el('input',{placeholder:'ملاحظة (اختياري)',value:q.note||''});
+    const kids=[el('div',{cls:'row'},[pill,el('h3',{text:q.title||'بدون عنوان'})]),el('div',{cls:'meta',text:(a?a.name:'')+' · '+fmtDate(q.createdAt)})];
+    const qurl=mediaUrl(q);if(qurl)kids.push(q.ctype&&q.ctype.startsWith('video')?el('video',{src:qurl,controls:'',cls:'thumb'}):el('img',{src:qurl,alt:'',cls:'thumb'}));
+    kids.push(body);
+    const actions=el('div',{cls:'row'});
+    const set=async(status)=>{try{await db.doc('queue/'+q.id).update({status,note:note.value.trim(),decidedAt:Date.now()})}catch(e){banner(errMsg(e))}};
+    if(q.status!=='approved')actions.append(el('button',{cls:'btn ok',type:'button',text:'وافق',onclick:()=>set('approved')}));
+    if(q.status!=='rejected')actions.append(el('button',{cls:'btn no',type:'button',text:'ارفض',onclick:()=>set('rejected')}));
+    actions.append(el('button',{cls:'btn',type:'button',text:'انسخ النص',onclick:async(ev)=>{try{await navigator.clipboard.writeText(q.content||'');ev.target.textContent='انّسخ'}catch(e){const r=document.createRange();r.selectNodeContents(body);const s=getSelection();s.removeAllRanges();s.addRange(r);}}}));
+    if(q.status==='pending')actions.append(el('button',{cls:'btn',type:'button',text:'عدّلها حسب ملاحظتي',onclick:async(ev)=>{if(!note.value.trim()){note.focus();return;}ev.target.disabled=true;
+      try{const t=await ask('عدّل هذا المحتوى حسب ملاحظة صاحب الحساب، والتزم بملف الهوية والامتثال المالي. رجّع النسخة المعدلة كاملة بس.\n\n'+context()+'\n\nالمحتوى:\n'+q.content+'\n\nالملاحظة:\n'+note.value.trim(),body);
+        await db.doc('queue/'+q.id).update({content:t,note:''});}catch(e){banner(errMsg(e))}ev.target.disabled=false;}}));
+    kids.push(note,actions);
+    return el('div',{cls:'item '+q.status},kids);}));}
+$('qFilter').addEventListener('change',renderQueue);
+
+/* ---------- home: morning + cycle ---------- */
+$('morningBtn').addEventListener('click',async()=>{$('morningBtn').disabled=true;$('morningNote').textContent='';
+  const pend=S.queue.filter(q=>q.status==='pending').map(q=>'- '+(q.kind==='escalation'?'[تصعيد] ':'')+q.title).join('\n')||'لا شيء';
+  const done=S.queue.filter(q=>q.decidedAt&&Date.now()-q.decidedAt<864e5*2).map(q=>'- '+q.title+' ('+q.status+')').join('\n')||'لا شيء';
+  const leads=S.leads.filter(l=>l.status!=='مغلق').slice(0,20).map(l=>'- '+l.name+' / '+l.product+' / '+l.status+': '+(l.q||'').slice(0,80)).join('\n')||'لا شيء';
+  const m=S.metrics.slice(0,3).map(x=>JSON.stringify({week:x.week,views:x.views,visits:x.visits,tg:x.tg})).join('\n')||'لا أرقام';
+  const p='إنت المنسّق لمنظومة تسويق TREDO. اكتب التقرير الصباحي بصفحة وحدة باللهجة العراقية بهالأقسام: ✅ انجز (آخر يومين) · ⏳ جاري · 🔔 ينتظر موافقتك · 🚨 تصعيدات · 📌 3 أولويات لليوم (محددة وقابلة للتنفيذ، مربوطة بالدروس والأرقام). قصير.\n\n'+context()+'\n\nقرارات آخر يومين:\n'+done+'\n\nينتظر الموافقة:\n'+pend+'\n\nعملاء مفتوحين:\n'+leads+'\n\nآخر أرقام أسبوعية:\n'+m+'\n\nالتاريخ: '+today();
+  try{await ask(p,$('morningOut'))}catch(e){$('morningNote').textContent=errMsg(e)}$('morningBtn').disabled=false;});
+
+$('cycleBtn').addEventListener('click',async()=>{const n=num($('cycleN').value)||3;const topic=$('cycleTopic').value.trim();const out=$('cycleOut');
+  $('cycleBtn').disabled=true;$('cycleNote').textContent='';
+  try{$('cycleNote').textContent='1/3 لاقط الترند يدوّر أفكار…';
+    const ideas=await sample.json(agentPrompt(byId('trend-catcher'),(topic?'ركّز على: '+topic+'. ':'')+'طلّع '+n+' أفكار فيديو. رجّع JSON بس بهالشكل: {"ideas":[{"title":"...","angle":"...","hook":"..."}]}'),{web:true});
+    const list=(ideas&&ideas.ideas||[]).slice(0,n);if(!list.length)throw {message:'ما طلعت أفكار. جرّب مرة ثانية.'};
+    out.textContent=list.map((x,i)=>(i+1)+'. '+x.title).join('\n');
+    for(let i=0;i<list.length;i++){const x=list[i];
+      $('cycleNote').textContent='2/3 كاتب المنشورات: فيديو '+(i+1)+' من '+list.length+'…';
+      const script=await ask(agentPrompt(byId('post-writer'),'الفكرة: '+x.title+'\nالزاوية: '+(x.angle||'')+'\nهوك مقترح: '+(x.hook||'')),null);
+      $('cycleNote').textContent='3/3 مكتب الموافقة يراجع فيديو '+(i+1)+'…';
+      const review=await ask(agentPrompt(byId('approval-desk'),'راجع هذا المحتوى. ابدأ ردك بسطر وحد: «الحكم: جاهز» أو «الحكم: يحتاج تعديل» أو «الحكم: ارفض». إذا يحتاج تعديل، صلّحه بنفسك ورجّع النسخة المصلحة كاملة تحت عنوان «النسخة النهائية».\n\n'+script),null);
+      if(/الحكم:\s*ارفض/.test(review)){out.textContent+='\n✗ '+x.title+' (رفضه مكتب الموافقة)';continue;}
+      const fin=review.includes('النسخة النهائية')?review.split('النسخة النهائية').slice(1).join('النسخة النهائية').replace(/^[»:\s*#]+/,''):script;
+      await addQueue({title:x.title,agent:'post-writer',content:fin.trim(),review:review.slice(0,3000),kind:'content'});
+      out.textContent+='\n✓ '+x.title+' ← الموافقة';}
+    $('cycleNote').textContent='خلصت. افتح تبويب «الموافقة».';}
+  catch(e){$('cycleNote').textContent=errMsg(e)}$('cycleBtn').disabled=false;});
+
+/* ---------- uploads ---------- */
+$('upBtn').addEventListener('click',async()=>{const f=$('upFile').files[0];if(!f){$('upNote2').textContent='اختار ملف أول.';return;}
+  if(!assets){$('upNote2').textContent='الرفع مو متاح إلك بهالصفحة (يحتاج صلاحية محرر).';return;}
+  $('upBtn').disabled=true;$('upNote2').textContent='يرفع…';
+  try{const r=await assets.upload(f);await db.collection('uploads').add({assetId:r.id,ctype:r.contentType,name:f.name,note:$('upNote').value.trim(),status:'جديد',createdAt:Date.now()});
+    $('upNote2').textContent='انرفع.';$('upFile').value='';$('upNote').value='';}
+  catch(e){$('upNote2').textContent=errMsg(e)}$('upBtn').disabled=false;});
+function renderUploads(){const box=$('uploads');if(!S.uploads.length){box.replaceChildren(el('div',{cls:'empty',text:'ماكو ملفات بعد. ارفع أول فيديو أو تصميم.'}));return;}
+  box.replaceChildren(...S.uploads.map(u=>{const uurl=mediaUrl(u)||'';const media=(u.ctype||'').startsWith('video')?el('video',{src:uurl,controls:'',cls:'thumb',preload:'metadata'}):el('img',{src:uurl,alt:u.name||'',cls:'thumb'});
+    const out=el('div',{cls:'out'});const note=el('div',{cls:'note',text:''});
+    const go=el('button',{cls:'btn main',type:'button',text:'اكتب الكابشن وراجعه',onclick:async()=>{go.disabled=true;
+      try{let images;if((u.ctype||'').startsWith('image')){try{const b=await getBlob(u.assetId);if(b)images=[b]}catch(e){}}
+        const cap=await ask(agentPrompt(byId('reels-publisher'),'هذا '+((u.ctype||'').startsWith('video')?'فيديو':'تصميم')+' جاهز رفعه صاحب الحساب. اسم الملف: '+u.name+'\nوصفه: '+(u.note||'ماكو وصف')+'\nجهّز حزمة النشر لتيك توك (الوصف، الهاشتاكات، نص الغلاف، أحسن وقت) وتأكد من وجود «الرابط بصفحة الحساب» والسؤال.'),out,undefined,images?{images}:{});
+        await addQueue({title:'نشر: '+(u.name||'ملف'),agent:'reels-publisher',content:cap,assetId:u.assetId,ctype:u.ctype,kind:'content'});
+        await db.doc('uploads/'+u.id).update({status:'بالموافقة'});note.textContent='انبعث لمكتب الموافقة.';}
+      catch(e){note.textContent=errMsg(e)}go.disabled=false;}});
+    return el('div',{cls:'box'},[media,el('h3',{text:u.name||'ملف'}),el('div',{cls:'meta note',text:fmtDate(u.createdAt)+' · '+(u.status||'')}),el('p',{cls:'sub',text:u.note||''}),el('div',{cls:'row'},[go]),note,out]);}));}
+
+/* ---------- leads ---------- */
+const STAT=['جديد','تم الرد','ينتظر دفع','مشترك','بارد','مغلق'];
+$('lAdd').addEventListener('click',async()=>{const name=$('lName').value.trim(),q=$('lQ').value.trim();if(!name&&!q){$('lNote').textContent='اكتب الاسم أو السؤال.';return;}
+  try{await db.collection('leads').add({name:name||'—',ch:$('lCh').value,product:$('lProd').value,q,status:'جديد',createdAt:Date.now()});$('lName').value='';$('lQ').value='';$('lNote').textContent='انسجل.';}catch(e){$('lNote').textContent=errMsg(e)}});
+$('lBulk').addEventListener('click',async()=>{const raw=$('lQ').value.trim();if(!raw){$('lNote').textContent='الصق الرسائل أو التعليقات بخانة «شنو سأل» أول.';$('lQ').focus();return;}
+  $('lBulk').disabled=true;$('lNote').textContent='يستخرج…';
+  try{const r=await sample.json(agentPrompt(byId('lead-catcher'),'من هذي الرسائل/التعليقات، طلّع بس الأشخاص اللي سألوا عن خدمة أو سعر أو اشتراك. رجّع JSON بس: {"leads":[{"name":"","product":"الدورات|قناة المحللين|قناة Swing|بوتات AI|شعيوطة|ناسخ تريدو|غير محدد","q":""}]}\n\n'+raw),{modelTier:'default',cache:false});
+    const L=(r&&r.leads)||[];for(const l of L){await db.collection('leads').add({name:String(l.name||'—').slice(0,80),ch:$('lCh').value,product:String(l.product||'غير محدد').slice(0,40),q:String(l.q||'').slice(0,1000),status:'جديد',createdAt:Date.now()});}
+    $('lNote').textContent='انسجل '+L.length+' عميل.';$('lQ').value='';}catch(e){$('lNote').textContent=errMsg(e)}$('lBulk').disabled=false;});
+function renderLeads(){const tb=$('leads');$('t-leads').textContent=S.leads.filter(l=>l.status==='جديد').length;
+  if(!S.leads.length){tb.replaceChildren(el('tr',{},[el('td',{colspan:'7',cls:'empty',text:'ماكو عملاء مسجلين. سجّل أول واحد فوق، أو الصق تعليقات واستخرجهم.'})]));return;}
+  tb.replaceChildren(...S.leads.map(l=>{const sel=el('select',{'aria-label':'الحالة'});STAT.forEach(s=>{const o=el('option',{text:s});if(s===l.status)o.selected=true;sel.append(o)});
+    sel.addEventListener('change',()=>db.doc('leads/'+l.id).update({status:sel.value}).catch(e=>banner(errMsg(e))));
+    const reply=el('button',{cls:'btn',type:'button',text:'رد مقترح',onclick:async()=>{reply.disabled=true;
+      try{const t=await ask(agentPrompt(byId('product-matcher'),'العميل: '+l.name+'\nوين سأل: '+l.ch+'\nالمنتج: '+l.product+'\nسؤاله: '+l.q+'\nقيّمه بسطر (درجة 1-5) واكتب الرد الخاص الجاهز.'),$('leadOut'));
+        await addQueue({title:'رد على '+l.name,agent:'product-matcher',content:t,kind:'reply'});}catch(e){$('leadOut').textContent=errMsg(e)}reply.disabled=false;}});
+    return el('tr',{},[el('td',{cls:'num',text:fmtDate(l.createdAt)}),el('td',{text:l.name}),el('td',{text:l.ch}),el('td',{text:l.product}),el('td',{text:l.q}),el('td',{},[sel]),el('td',{},[reply])]);}));}
+
+/* ---------- metrics ---------- */
+$('mWeek').value=today();
+$('mAdd').addEventListener('click',async()=>{const w=$('mWeek').value;if(!w){$('mNote').textContent='اختار تاريخ الأسبوع.';return;}
+  const d={week:w,views:num($('mViews').value),visits:num($('mVisits').value),likes:num($('mLikes').value),comments:num($('mComments').value),shares:num($('mShares').value),followers:num($('mFollowers').value),tg:num($('mTg').value),createdAt:Date.now()};
+  try{await db.doc('metrics/'+w).set(d);$('mNote').textContent='انحفظ.';['mViews','mVisits','mLikes','mComments','mShares','mFollowers','mTg'].forEach(i=>$(i).value='');}catch(e){$('mNote').textContent=errMsg(e)}});
+function renderMetrics(){const rows=S.metrics;$('t-visits').textContent=rows[0]?rows[0].visits.toLocaleString('en'):'—';
+  const tb=$('metrics');if(!rows.length){tb.replaceChildren(el('tr',{},[el('td',{colspan:'9',cls:'empty',text:'ماكو أرقام بعد. سجّل أول أسبوع فوق.'})]));}
+  else tb.replaceChildren(...rows.map(r=>{const eng=r.views?((r.likes+r.comments+r.shares)/r.views*100).toFixed(1):'—';
+    return el('tr',{},[r.week,r.views,r.visits,r.likes,r.comments,r.shares,r.followers,r.tg,eng].map((v,i)=>el('td',{cls:i?'num':'',text:typeof v==='number'?v.toLocaleString('en'):String(v)})));}));
+  drawChart(rows.slice().reverse());}
+function drawChart(rows){const box=$('chart');if(rows.length<2){box.replaceChildren(el('div',{cls:'empty',text:'الرسم يطلع بعد ما تسجّل أسبوعين أو أكثر.'}));return;}
+  const W=640,H=200,P={l:44,r:12,t:12,b:26};const ns='http://www.w3.org/2000/svg';
+  const mk=(t,a)=>{const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);return e;};
+  const svg=mk('svg',{viewBox:'0 0 '+W+' '+H,width:'100%',role:'img','aria-label':'المشاهدات وزيارات الصفحة أسبوعياً'});
+  const maxV=Math.max(...rows.map(r=>r.views),1),maxS=Math.max(...rows.map(r=>r.visits),1);
+  const x=i=>P.l+i*(W-P.l-P.r)/(rows.length-1);const y=(v,m)=>P.t+(1-v/m)*(H-P.t-P.b);
+  [0,.5,1].forEach(f=>{const yy=P.t+(1-f)*(H-P.t-P.b);svg.append(mk('line',{x1:P.l,x2:W-P.r,y1:yy,y2:yy,stroke:'var(--line)'}));const t=mk('text',{x:P.l-6,y:yy+3,'text-anchor':'end'});t.textContent=Math.round(maxV*f).toLocaleString('en');svg.append(t);});
+  const line=(key,m,color)=>{const d=rows.map((r,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(r[key],m).toFixed(1)).join(' ');svg.append(mk('path',{d,fill:'none',stroke:color,'stroke-width':2.2}));const i=rows.length-1;svg.append(mk('circle',{cx:x(i),cy:y(rows[i][key],m),r:4,fill:color}));};
+  line('views',maxV,'var(--accent)');line('visits',maxS,'var(--wait)');
+  rows.forEach((r,i)=>{if(rows.length>8&&i%2)return;const t=mk('text',{x:x(i),y:H-8,'text-anchor':'middle'});t.textContent=r.week.slice(5);svg.append(t);});
+  const leg=el('div',{cls:'row note'},[el('span',{text:'■ المشاهدات (المحور)'}),el('span',{text:'■ زيارات الصفحة (بمقياسها الخاص، الأعلى '+maxS.toLocaleString('en')+')'})]);
+  leg.children[0].style.color='var(--accent)';leg.children[1].style.color='var(--wait)';
+  box.replaceChildren(el('div',{cls:'tbl'},[svg]),leg);}
+let anText='';
+$('mAnalyze').addEventListener('click',async()=>{if(!S.metrics.length){$('mNote').textContent='سجّل أرقام أول.';return;}
+  $('mAnalyze').disabled=true;$('anBox').hidden=false;
+  const data=S.metrics.slice(0,12).map(r=>JSON.stringify(r)).join('\n');
+  try{const a=await ask(agentPrompt(byId('post-analyst'),'حلّل هذي الأرقام الأسبوعية (الأحدث أول):\n'+data),$('anOut'));
+    anText=await ask(agentPrompt(byId('loop-feeder'),'من هذا التحليل اكتب دروس الأسبوع بالصيغة المطلوبة، وابدأ بعنوان فيه تاريخ اليوم:\n'+a),$('anOut'));}
+  catch(e){$('anOut').textContent=errMsg(e)}$('mAnalyze').disabled=false;});
+$('anSave').addEventListener('click',async()=>{if(!anText)return;try{await db.doc('settings/lessons').set({text:(anText+'\n\n'+(S.lessons||'')).slice(0,60000),updatedAt:Date.now()});$('mNote').textContent='الدروس انحفظت، وكل الوكلاء راح يقرونها.';$('anBox').hidden=true;}catch(e){banner(errMsg(e))}});
+
+/* ---------- brand ---------- */
+let brandDirty=false;['brandTxt','lessonsTxt'].forEach(i=>$(i).addEventListener('input',()=>brandDirty=true));
+$('brandSave').addEventListener('click',async()=>{try{await db.doc('settings/brand').set({text:$('brandTxt').value,updatedAt:Date.now()});await db.doc('settings/lessons').set({text:$('lessonsTxt').value,updatedAt:Date.now()});brandDirty=false;$('brandNote').textContent='انحفظ.';}catch(e){$('brandNote').textContent=errMsg(e)}});
+
+/* ---------- local store (replaces the hosted db) ---------- */
+const WEB=new Set(['trend-catcher','keyword-hunter','telegram-newsletter','audience-researcher','seo-writer','rank-tracker']);
+const LS_KEY='tredo-data-v1';
+const store=(()=>{let data={};try{data=JSON.parse(localStorage.getItem(LS_KEY)||'{}')||{}}catch(e){data={}}
+  const subs=new Set();
+  const save=()=>{try{localStorage.setItem(LS_KEY,JSON.stringify(data))}catch(e){banner('ما گدرنا نحفظ البيانات بالمتصفح (المساحة ممتلئة؟). صدّر نسخة واحذف القديم.')}subs.forEach(f=>f());};
+  const col=n=>(data[n]=data[n]||{});
+  const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+  const snapOf=(id,v)=>({id,exists:!!v,data:()=>v?JSON.parse(JSON.stringify(v)):undefined});
+  function docRef(path){const [c,id]=path.split('/');return{id,path,
+    get:async()=>snapOf(id,col(c)[id]),
+    set:async v=>{col(c)[id]=JSON.parse(JSON.stringify(v));save()},
+    update:async v=>{if(!col(c)[id])throw{message:'العنصر مو موجود.'};Object.assign(col(c)[id],JSON.parse(JSON.stringify(v)));save()},
+    delete:async()=>{delete col(c)[id];save()},
+    onSnapshot:(next)=>{const f=()=>next(snapOf(id,col(c)[id]));subs.add(f);setTimeout(f,0);return()=>subs.delete(f)}};}
+  function query(c,ord,dir,lim){const run=()=>{let rows=Object.entries(col(c)).map(([id,v])=>({id,v}));
+      if(ord)rows.sort((a,b)=>{const x=a.v[ord],y=b.v[ord];return (x>y?1:x<y?-1:0)*(dir==='desc'?-1:1)});
+      if(lim)rows=rows.slice(0,lim);const docs=rows.map(r=>snapOf(r.id,r.v));return{docs,size:docs.length,empty:!docs.length}};
+    return{orderBy:(f,d)=>query(c,f,d||'asc',lim),limit:n=>query(c,ord,dir,n),get:async()=>run(),
+      onSnapshot:(next)=>{const f=()=>next(run());subs.add(f);setTimeout(f,0);return()=>subs.delete(f)},
+      doc:id=>docRef(c+'/'+(id||uid())),add:async v=>{const id=uid();col(c)[id]=JSON.parse(JSON.stringify(v));save();return docRef(c+'/'+id)}};}
+  return{db:{collection:c=>query(c),doc:p=>docRef(p)},
+    exportAll:()=>JSON.parse(JSON.stringify(data)),
+    importAll:obj=>{data=obj&&typeof obj==='object'?obj:{};save()},
+    isEmpty:()=>!Object.keys(data).length};})();
+
+/* ---------- files in IndexedDB ---------- */
+const idb=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('tredo-files',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+  const tx=async(mode,fn)=>{const d=await open();return new Promise((res,rej)=>{const t=d.transaction('f',mode);const s=t.objectStore('f');const r=fn(s);t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error)})};
+  return{put:(k,v)=>tx('readwrite',s=>s.put(v,k)),get:k=>tx('readonly',s=>s.get(k))};})();
+const URLS={};
+async function getBlob(id){if(!id)return null;try{return await idb.get(id)}catch(e){return null}}
+function mediaUrl(x){if(!x||!x.assetId)return null;if(URLS[x.assetId])return URLS[x.assetId];
+  getBlob(x.assetId).then(b=>{if(b&&!URLS[x.assetId]){URLS[x.assetId]=URL.createObjectURL(b);renderUploads();renderQueue();}});return null;}
+const localAssets={upload:async f=>{const id='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  try{await idb.put(id,f)}catch(e){throw{message:'ما گدرنا نحفظ الملف بالمتصفح (المساحة؟).'}}URLS[id]=URL.createObjectURL(f);return{id,url:URLS[id],contentType:f.type||'application/octet-stream'}}};
+
+/* ---------- keys & Claude ---------- */
+const K={get:n=>{try{return localStorage.getItem('tredo-key-'+n)||''}catch(e){return ''}},set:(n,v)=>{try{v?localStorage.setItem('tredo-key-'+n,v):localStorage.removeItem('tredo-key-'+n)}catch(e){}}};
+let AnthropicSDK=null;
+async function client(){const key=K.get('anthropic');if(!key)throw{code:'no_key',message:'حط مفتاح Anthropic بتبويب «الإعدادات» أول.'};
+  if(!AnthropicSDK){try{AnthropicSDK=(await import('https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@0.136.0/+esm')).default}catch(e){throw{message:'ما گدرنا نحمّل مكتبة Claude. تأكد من الإنترنت.'}}}
+  return new AnthropicSDK({apiKey:key,dangerouslyAllowBrowser:true});}
+const blobToB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
+async function claudeSample(prompt,opts={}){const c=await client();
+  const content=[];for(const im of (opts.images||[])){if(im&&/^image\/(png|jpeg|gif|webp)$/.test(im.type)&&im.size<5e6)content.push({type:'image',source:{type:'base64',media_type:im.type,data:await blobToB64(im)}});}
+  content.push({type:'text',text:prompt});
+  const model=K.get('model')||'claude-opus-5-5';
+  const req={model,max_tokens:64000,messages:[{role:'user',content}],output_config:{effort:'medium'}};
+  if(model!=='claude-haiku-5-5'){req.betas=['server-side-fallback-2026-07-01'];req.fallbacks='default';}
+  if(opts.web)req.tools=[{type:'web_search_20260209',name:'web_search',max_uses:5}];
+  const api=req.betas?c.beta.messages:c.messages;
+  const stream=api.stream(req,{signal:opts.signal});
+  let text='';stream.on('text',d=>{text+=d;opts.onText&&opts.onText({text,delta:d})});
+  const msg=await stream.finalMessage();
+  if(msg.stop_reason==='refusal')throw{message:'Claude رفض هالطلب. غيّر الصياغة وجرّب مرة ثانية.'};
+  const full=msg.content.filter(b=>b.type==='text').map(b=>b.text).join('');
+  return{text:full||text,truncated:msg.stop_reason==='max_tokens'};}
+const localSample=Object.assign((p,o)=>claudeSample(p,o),{
+  json:async(p,o)=>{const r=await claudeSample(p+'\n\nرجّع JSON صالح بس، بدون أي كلام أو ```.',o);const t=r.text.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/,'$1');try{return JSON.parse(t)}catch(e){throw{message:'الرد ما كان بالصيغة المطلوبة. جرّب مرة ثانية.'}}},
+  limits:async()=>({images:true})});
+const _errMsg=errMsg;errMsg=function(e){if(e&&e.status===401)return 'مفتاح Anthropic غلط أو منتهي. صلّحه بالإعدادات.';if(e&&e.status===429)return 'وصلت حد الطلبات. انتظر دقيقة وجرّب.';if(e&&e.status===402||e&&/credit|billing/i.test(e.message||''))return 'رصيد حساب Anthropic خالص. اشحن من console.anthropic.com.';if(e&&e.status>=500)return 'خوادم Claude مشغولة. جرّب بعد شوية.';return _errMsg(e)};
+
+/* ---------- ChatGPT images ---------- */
+$('genImg').addEventListener('click',async()=>{const key=K.get('openai');if(!key){$('runNote').textContent='حط مفتاح OpenAI بالإعدادات حتى تولّد صور.';return;}
+  const brief=lastOut.slice(0,3500);$('genImg').disabled=true;$('runNote').textContent='يولّد الصورة…';
+  try{const p=await ask('من بريف التصميم هذا، اكتب برومبت صورة وحد بالإنگليزي (أقل من 120 كلمة) لغلاف عمودي 9:16 بدون نصوص داخل الصورة، بهوية TREDO الاحترافية. رجّع البرومبت بس.\n\n'+brief,null);
+    const r=await fetch('https://api.openai.com/v1/images/generations',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:'gpt-image-1',prompt:p.trim(),size:'1024x1536',n:1})});
+    const j=await r.json();if(!r.ok)throw{message:(j.error&&j.error.message)||'OpenAI رجّع خطأ.'};
+    const b64=j.data&&j.data[0]&&j.data[0].b64_json;if(!b64)throw{message:'ماكو صورة بالرد.'};
+    const blob=await (await fetch('data:image/png;base64,'+b64)).blob();const f=new File([blob],'tredo-'+Date.now()+'.png',{type:'image/png'});
+    const up=await assets.upload(f);await db.collection('uploads').add({assetId:up.id,ctype:'image/png',name:f.name,note:'مولّدة من بريف المصمّم',status:'جديد',createdAt:Date.now()});
+    $('runNote').textContent='الصورة جاهزة بتبويب «الرفع».';}
+  catch(e){$('runNote').textContent=errMsg(e)}$('genImg').disabled=false;});
+
+/* ---------- settings ---------- */
+$('kAnthropic').value=K.get('anthropic');$('kOpenAI').value=K.get('openai');$('kModel').value=K.get('model')||'claude-opus-5-5';
+$('kSave').addEventListener('click',()=>{K.set('anthropic',$('kAnthropic').value.trim());K.set('openai',$('kOpenAI').value.trim());K.set('model',$('kModel').value);$('kNote').textContent='انحفظت.';updStatus();});
+$('kTest').addEventListener('click',async()=>{$('kNote').textContent='يجرّب…';try{const r=await claudeSample('رد بكلمة وحدة: شغّال');$('kNote').textContent='Claude متصل: '+r.text.slice(0,40);}catch(e){$('kNote').textContent=errMsg(e)}});
+$('bExport').addEventListener('click',()=>{const blob=new Blob([JSON.stringify({app:'tredo',v:1,at:Date.now(),data:store.exportAll()},null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='tredo-backup-'+today()+'.json';document.body.append(a);a.click();a.remove();$('bNote').textContent='انصدّرت.';});
+$('bImport').addEventListener('change',async ev=>{const f=ev.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!j||j.app!=='tredo')throw 0;store.importAll(j.data);$('bNote').textContent='انستوردت.';}catch(e){$('bNote').textContent='الملف مو نسخة تريدو صالحة.'}ev.target.value='';});
+function updStatus(){$('status').textContent=K.get('anthropic')?'جاهز · '+(K.get('model')||'claude-opus-5-5'):'حط مفتاح Claude بالإعدادات';}
+
+/* ---------- first run seed ---------- */
+const SEED=JSON.parse(document.getElementById('seed-data').textContent);
+if(store.isEmpty()){store.db.doc('settings/brand').set({text:SEED.brand,updatedAt:Date.now()});store.db.doc('settings/lessons').set({text:SEED.lessons,updatedAt:Date.now()});}
+
+/* ---------- boot ---------- */
+renderTeams();renderRuns();renderQueue();renderUploads();renderLeads();renderMetrics();
+(async()=>{
+  db=store.db;sample=localSample;assets=localAssets;
+  if(!K.get('anthropic'))banner('أول خطوة: افتح «الإعدادات» وحط مفتاح Anthropic حتى تشتغل الوكلاء.');
+  const ok=()=>{updStatus();if(K.get('anthropic'))banner('')};
+  const fail=e=>banner(errMsg(e));
+  const docs=snap=>snap.docs.map(x=>Object.assign({id:x.id},x.data()));
+  db.collection('queue').orderBy('createdAt','desc').limit(300).onSnapshot(sn=>{S.queue=docs(sn);ok();renderQueue();},fail);
+  db.collection('runs').orderBy('createdAt','desc').limit(30).onSnapshot(sn=>{S.runs=docs(sn);renderRuns();},fail);
+  db.collection('leads').orderBy('createdAt','desc').limit(300).onSnapshot(sn=>{S.leads=docs(sn);renderLeads();},fail);
+  db.collection('metrics').orderBy('week','desc').limit(104).onSnapshot(sn=>{S.metrics=docs(sn).map(r=>Object.assign(r,{views:num(r.views),visits:num(r.visits),likes:num(r.likes),comments:num(r.comments),shares:num(r.shares),followers:num(r.followers),tg:num(r.tg)}));renderMetrics();},fail);
+  db.collection('uploads').orderBy('createdAt','desc').limit(60).onSnapshot(sn=>{S.uploads=docs(sn);renderUploads();},fail);
+  db.doc('settings/brand').onSnapshot(sn=>{S.brand=(sn.exists&&sn.data().text)||'';if(!brandDirty)$('brandTxt').value=S.brand;ok();},fail);
+  db.doc('settings/lessons').onSnapshot(sn=>{S.lessons=(sn.exists&&sn.data().text)||'';if(!brandDirty)$('lessonsTxt').value=S.lessons;},fail);
+  if(!sample){$('runNote').textContent='تشغيل الوكلاء مو متاح بهالعرض.';}
+})();
+})();
+</script>
+</body>
+</html>
