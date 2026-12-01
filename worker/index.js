@@ -47,7 +47,7 @@ export default {
     if (origin && !Object.keys(cors).length) return safeError("Origin not allowed.", 403);
 
     if (request.method === "GET" && new URL(request.url).pathname === "/health") {
-      if (!ctx.access) return safeError("Authentication required.", 401, cors);
+      if (!ctx.access) return withCors(safeError("Authentication required.", 401), cors);
       const identity = await ctx.access.getIdentity();
       if (!identity?.email || identity.email.toLowerCase() !== (env.ALLOWED_EMAIL || "").toLowerCase()) {
         return safeError("This account is not authorized.", 403, cors);
@@ -147,7 +147,7 @@ export class RateLimiter {
     const day = (await this.ctx.storage.get(dayKey) || []).filter(t => now - t < 86_400_000);
     if (minute.length >= 20 || day.length >= 500) return new Response("limited", { status: 429 });
     minute.push(now); day.push(now);
-    await this.ctx.storage.put({ [minuteKey]: minute, [dayKey]: day });
+    await this.ctx.storage.put(minuteKey, minute);\n    await this.ctx.storage.put(dayKey, day);
     return new Response("ok");
   }
 }
