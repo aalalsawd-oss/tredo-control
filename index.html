@@ -539,7 +539,7 @@ $('genImg').addEventListener('click',async()=>{$('genImg').disabled=true;$('runN
   catch(e){$('runNote').textContent=errMsg(e)}$('genImg').disabled=false;});
 
 /* ---------- settings ---------- */
-$('gatewayUrl').value=K.get('gateway');$('kModel').value=K.get('model')||'claude-opus-5-5';
+const gatewayDefault='https://tredo-ai-gateway.aalalsawd.workers.dev';const savedGateway=K.get('gateway')||gatewayDefault;if(!K.get('gateway'))K.set('gateway',gatewayDefault);$('gatewayUrl').value=savedGateway;$('kModel').value=K.get('model')||'claude-opus-5-5';
 $('gatewaySave').addEventListener('click',()=>{const value=$('gatewayUrl').value.trim().replace(/\/+$/,'');if(value&&!/^https:\/\//i.test(value)){$('kNote').textContent='عنوان Worker لازم يبدأ بـ https://';return;}K.set('gateway',value);K.set('model',$('kModel').value);$('kNote').textContent='انحفظ عنوان الربط والموديل.';updStatus();});
 $('kTest').addEventListener('click',async()=>{$('kNote').textContent='يختبر الاتصال…';try{const base=K.get('gateway').replace(/\/+$/,'');if(!base)throw{message:'أضف عنوان Worker أولاً.'};const r=await fetch(base+'/health',{credentials:'include'});if(!r.ok)throw{message:r.status===401||r.status===403?'سجّل الدخول عبر Cloudflare Access من رابط Worker أولاً.':'فشل اختبار الاتصال ('+r.status+').'};const j=await r.json();$('kNote').textContent=j.ok?'بوابة TREDO متصلة وآمنة.':'استجابة غير متوقعة.';}catch(e){$('kNote').textContent=errMsg(e)}});
 $('bExport').addEventListener('click',()=>{const blob=new Blob([JSON.stringify({app:'tredo',v:1,at:Date.now(),data:store.exportAll()},null,1)],{type:'application/json'});
