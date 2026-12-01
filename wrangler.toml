@@ -1,0 +1,16 @@
+name = "tredo-ai-gateway"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "RATE_LIMITER"
+class_name = "RateLimiter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RateLimiter"]
+
+[vars]
+ALLOWED_ORIGIN = "https://aalalsawd-oss.github.io"
+ALLOWED_EMAIL = "REPLACE_WITH_YOUR_EMAIL"
