@@ -98,7 +98,7 @@ export default {
         await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action, details_json) VALUES (?, ?, 'post', ?, 'post_created', ?)").bind(crypto.randomUUID(), email.toLowerCase(), id, JSON.stringify({ status: "pending_approval" })).run();
         return withCors(json({ ok: true, id, status: "pending_approval" }, 201), cors);
       }
-      const action = studioUrl.pathname.match(/^\\/v1\\/studio\\/posts\\/([^/]+)\\/(approve|reject|published)$/);
+      const action = studioUrl.pathname.match(/^\/v1\/studio\/posts\/([^/]+)\/(approve|reject|published)$/);
       if (action && request.method === "POST") {
         const postId = action[1], operation = action[2];
         const post = await db.prepare("SELECT id, status FROM posts WHERE id = ? AND owner_email = ?").bind(postId, email.toLowerCase()).first();
