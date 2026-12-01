@@ -98,6 +98,22 @@ export default {
         await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action, details_json) VALUES (?, ?, 'post', ?, 'post_created', ?)").bind(crypto.randomUUID(), email.toLowerCase(), id, JSON.stringify({ status: "pending_approval" })).run();
         return withCors(json({ ok: true, id, status: "pending_approval" }, 201), cors);
       }
+      const editMatch = studioUrl.pathname.match(/^\/v1\/studio\/posts\/([^/]+)$/);
+      if (editMatch && request.method === "PATCH") {
+        let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
+        const postId = editMatch[1];
+        const existing = await db.prepare("SELECT id, status FROM posts WHERE id = ? AND owner_email = ?").bind(postId, email.toLowerCase()).first();
+        if (!existing) return withCors(safeError("Post not found.", 404), cors);
+        if (existing.status !== "pending_approval") return withCors(safeError("Only pending posts can be edited.", 409), cors);
+        const title = String(body.title || "").slice(0, 200);
+        const caption = String(body.caption || "").slice(0, 4000);
+        const hashtags = String(body.hashtags || "").slice(0, 1000);
+        const notes = String(body.notes || "").slice(0, 2000);
+        const scheduledAt = body.scheduled_at ? new Date(body.scheduled_at).toISOString() : null;
+        await db.prepare("UPDATE posts SET title=?, caption=?, hashtags=?, notes=?, scheduled_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_email=?").bind(title, caption, hashtags, notes, scheduledAt, postId, email.toLowerCase()).run();
+        await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action) VALUES (?, ?, 'post', ?, 'post_edited')").bind(crypto.randomUUID(), email.toLowerCase(), postId).run();
+        return withCors(json({ ok: true, id: postId, status: "pending_approval" }), cors);
+      }
       const action = studioUrl.pathname.match(/^\/v1\/studio\/posts\/([^/]+)\/(approve|reject|published)$/);
       if (action && request.method === "POST") {
         const postId = action[1], operation = action[2];
