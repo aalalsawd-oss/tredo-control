@@ -51,6 +51,69 @@ export default {
 
     if (origin && !Object.keys(cors).length) return safeError("Origin not allowed.", 403);
 
+    const studioUrl = new URL(request.url);
+    if (studioUrl.pathname.startsWith("/v1/studio/")) {
+      if (!ctx.access) return withCors(safeError("Authentication required.", 401), cors);
+      const identity = await ctx.access.getIdentity();
+      const email = identity?.email || "";
+      if (!email || email.toLowerCase() !== (env.ALLOWED_EMAIL || "").toLowerCase()) {
+        return withCors(safeError("This account is not authorized.", 403), cors);
+      }
+      if (!env.TREDO_DB) return withCors(safeError("TREDO database is not connected.", 503), cors);
+      const db = env.TREDO_DB;
+      if (studioUrl.pathname === "/v1/studio/accounts" && request.method === "GET") {
+        const result = await db.prepare("SELECT id, platform, username, display_name, status, created_at FROM accounts WHERE owner_email = ? ORDER BY created_at DESC").bind(email.toLowerCase()).all();
+        return withCors(json({ ok: true, accounts: result.results || [] }, 200, { "Cache-Control": "no-store" }), cors);
+      }
+      if (studioUrl.pathname === "/v1/studio/accounts" && request.method === "POST") {
+        let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
+        const username = String(body.username || "").trim().replace(/^@/, "");
+        const displayName = String(body.display_name || "").trim().slice(0, 100);
+        if (!username || username.length > 80) return withCors(safeError("A valid username is required.", 400), cors);
+        const id = crypto.randomUUID();
+        await db.prepare("INSERT INTO accounts (id, owner_email, platform, username, display_name, status) VALUES (?, ?, 'tiktok', ?, ?, 'draft')").bind(id, email.toLowerCase(), username, displayName).run();
+        await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action, details_json) VALUES (?, ?, 'account', ?, 'account_added', ?)").bind(crypto.randomUUID(), email.toLowerCase(), id, JSON.stringify({ username })).run();
+        return withCors(json({ ok: true, id, username, display_name: displayName, status: "draft" }, 201), cors);
+      }
+      if (studioUrl.pathname === "/v1/studio/posts" && request.method === "GET") {
+        const result = await db.prepare("SELECT id, account_id, title, caption, hashtags, notes, media_name, media_type, scheduled_at, status, ai_reason, approved_at, rejected_at, published_at, created_at FROM posts WHERE owner_email = ? ORDER BY COALESCE(scheduled_at, created_at) DESC LIMIT 500").bind(email.toLowerCase()).all();
+        return withCors(json({ ok: true, posts: result.results || [] }, 200, { "Cache-Control": "no-store" }), cors);
+      }
+      if (studioUrl.pathname === "/v1/studio/posts" && request.method === "POST") {
+        let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
+        const id = String(body.id || crypto.randomUUID()).slice(0, 80);
+        const title = String(body.title || "").slice(0, 200);
+        const caption = String(body.caption || "").slice(0, 4000);
+        const hashtags = String(body.hashtags || "").slice(0, 1000);
+        const notes = String(body.notes || "").slice(0, 2000);
+        const accountId = String(body.account_id || "").slice(0, 80) || null;
+        const scheduledAt = body.scheduled_at ? new Date(body.scheduled_at).toISOString() : null;
+        const mediaName = String(body.media_name || "").slice(0, 255) || null;
+        const mediaType = String(body.media_type || "").slice(0, 100) || null;
+        if (accountId) {
+          const account = await db.prepare("SELECT id FROM accounts WHERE id = ? AND owner_email = ?").bind(accountId, email.toLowerCase()).first();
+          if (!account) return withCors(safeError("Account not found.", 404), cors);
+        }
+        await db.prepare("INSERT INTO posts (id, owner_email, account_id, title, caption, hashtags, notes, media_name, media_type, scheduled_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_approval')").bind(id, email.toLowerCase(), accountId, title, caption, hashtags, notes, mediaName, mediaType, scheduledAt).run();
+        await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action, details_json) VALUES (?, ?, 'post', ?, 'post_created', ?)").bind(crypto.randomUUID(), email.toLowerCase(), id, JSON.stringify({ status: "pending_approval" })).run();
+        return withCors(json({ ok: true, id, status: "pending_approval" }, 201), cors);
+      }
+      const action = studioUrl.pathname.match(/^\\/v1\\/studio\\/posts\\/([^/]+)\\/(approve|reject|published)$/);
+      if (action && request.method === "POST") {
+        const postId = action[1], operation = action[2];
+        const post = await db.prepare("SELECT id, status FROM posts WHERE id = ? AND owner_email = ?").bind(postId, email.toLowerCase()).first();
+        if (!post) return withCors(safeError("Post not found.", 404), cors);
+        if (operation === "approve" && post.status !== "pending_approval") return withCors(safeError("Only pending posts can be approved.", 409), cors);
+        if (operation === "reject" && post.status !== "pending_approval") return withCors(safeError("Only pending posts can be rejected.", 409), cors);
+        const status = operation === "approve" ? "scheduled" : operation === "reject" ? "rejected" : "published";
+        const column = operation === "approve" ? "approved_at" : operation === "reject" ? "rejected_at" : "published_at";
+        await db.prepare("UPDATE posts SET status = ?, " + column + " = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_email = ?").bind(status, postId, email.toLowerCase()).run();
+        await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action) VALUES (?, ?, 'post', ?, ?)").bind(crypto.randomUUID(), email.toLowerCase(), postId, "post_" + operation).run();
+        return withCors(json({ ok: true, id: postId, status }), cors);
+      }
+      return withCors(safeError("Not found.", 404), cors);
+    }
+
     if (request.method === "GET" && new URL(request.url).pathname === "/v1/tiktok/status") {
       if (!ctx.access) return withCors(safeError("Authentication required.", 401), cors);
       const identity = await ctx.access.getIdentity();
