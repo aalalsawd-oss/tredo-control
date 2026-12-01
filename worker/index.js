@@ -147,7 +147,8 @@ export class RateLimiter {
     const day = (await this.ctx.storage.get(dayKey) || []).filter(t => now - t < 86_400_000);
     if (minute.length >= 20 || day.length >= 500) return new Response("limited", { status: 429 });
     minute.push(now); day.push(now);
-    await this.ctx.storage.put(minuteKey, minute);\n    await this.ctx.storage.put(dayKey, day);
+    await this.ctx.storage.put(minuteKey, minute);
+    await this.ctx.storage.put(dayKey, day);
     return new Response("ok");
   }
 }
