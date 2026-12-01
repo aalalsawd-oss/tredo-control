@@ -217,6 +217,45 @@ button:active{transform:translateY(0) scale(.985)}
 }
 @media(prefers-reduced-motion:reduce){main>section{animation:none}}
 
+
+/* Navigation and hierarchy refinement. */
+.brand b{display:flex;align-items:center;gap:10px}
+.brand b::before{
+  content:"T";display:grid;place-items:center;width:34px;height:34px;border-radius:11px;
+  color:#071321;font:800 18px/1 var(--f-num);
+  background:linear-gradient(140deg,#55e6f2,#9b8cff);
+  box-shadow:0 0 24px rgba(85,230,242,.22)
+}
+.tabs button{position:relative;gap:10px}
+.tabs button::before{
+  width:22px;height:22px;display:grid;place-items:center;flex:0 0 22px;
+  border-radius:7px;background:rgba(255,255,255,.045);font-size:13px;line-height:1
+}
+.tabs button:nth-child(1)::before{content:"⌂"}
+.tabs button:nth-child(2)::before{content:"✳"}
+.tabs button:nth-child(3)::before{content:"✓"}
+.tabs button:nth-child(4)::before{content:"↑"}
+.tabs button:nth-child(5)::before{content:"♙"}
+.tabs button:nth-child(6)::before{content:"▥"}
+.tabs button:nth-child(7)::before{content:"◇"}
+.tabs button:nth-child(8)::before{content:"⚙"}
+.tabs button[aria-selected="true"]::before{background:rgba(85,230,242,.16);color:var(--accent)}
+.tabs button .n{margin-inline-start:auto}
+#tiles .tile:nth-child(1){border-inline-start:3px solid var(--wait)}
+#tiles .tile:nth-child(2){border-inline-start:3px solid var(--down)}
+#tiles .tile:nth-child(3){border-inline-start:3px solid var(--up)}
+#tiles .tile:nth-child(4){border-inline-start:3px solid var(--accent)}
+#tiles .tile .v{font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+#morningBtn,#cycleBtn{min-width:145px}
+#morningOut,#cycleOut{line-height:1.9}
+#runOut,#leadOut,#anOut{line-height:1.9}
+:focus-visible{scroll-margin-block:100px}
+@media(max-width:800px){
+  .brand b::before{width:29px;height:29px;border-radius:9px;font-size:16px}
+  .tabs button{gap:7px}
+  .tabs button::before{width:19px;height:19px;flex-basis:19px;font-size:12px}
+}
+
 </style>
 </head>
 <body>
