@@ -5,10 +5,12 @@ function json(data, status = 200, headers = {}) {
 }
 
 function corsHeaders(origin, env) {
-  const allowed = env.ALLOWED_ORIGIN || "";
-  if (!origin || origin !== allowed) return {};
+  // Comma-separated exact origins; never use a wildcard with credentials.
+  const allowedOrigins = (env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || "")
+    .split(",").map(value => value.trim()).filter(Boolean);
+  if (!origin || !allowedOrigins.includes(origin)) return {};
   return {
-    "Access-Control-Allow-Origin": allowed,
+    "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     "Access-Control-Allow-Credentials": "true",
