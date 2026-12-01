@@ -8,12 +8,12 @@ This Worker keeps Anthropic and OpenAI API keys on Cloudflare. The GitHub Pages 
 2. Keep the allowed email private: set it as a Worker Secret using `npx wrangler secret put ALLOWED_EMAIL` and enter the one email address you will use for TREDO.
 3. Install Wrangler and deploy from the repository root:
    ```sh
-   npm install -D wrangler
    npx wrangler login
    npx wrangler deploy
    ```
 4. In Cloudflare Workers & Pages, open `tredo-ai-gateway` > Settings > Variables and Secrets. Add these as **Secrets**, not plain variables:
-   - `ALLOWED_EMAIL` (the same email permitted by your Access policy)\n   - `ANTHROPIC_API_KEY`
+   - `ALLOWED_EMAIL` (the same email permitted by your Access policy)
+   - `ANTHROPIC_API_KEY`
    - `OPENAI_API_KEY` (optional; only needed for image generation)
 5. In Workers & Pages, open the Worker > Access and choose **Protect this Worker behind Access**. Protect production traffic and set the Allow policy to your exact email. Use a 30-day session if offered.
 6. Copy the production `workers.dev` URL and put it into the TREDO app's Gateway URL setting.
