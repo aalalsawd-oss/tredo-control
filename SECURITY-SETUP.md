@@ -2,7 +2,14 @@
 
 This Worker keeps Anthropic and OpenAI API keys on Cloudflare. The GitHub Pages app sends requests to this gateway; it does not contain provider keys.
 
-## Before deployment
+## Deployment status
+
+- Worker deployed: `tredo-ai-gateway`
+- Worker URL: `https://tredo-ai-gateway.aalalsawd.workers.dev`
+- Cloudflare Access hostname application created for this Worker with an allow policy for the owner's email and a 30-day session (`720h`).
+- `ALLOWED_EMAIL` is stored as a Worker Secret. Provider API keys are not yet configured; add them as described below before using Claude or image generation.
+
+## Before deployment / maintenance
 
 1. Confirm the GitHub Pages origin in `ALLOWED_ORIGIN`. It is currently set to `https://aalalsawd-oss.github.io`; change it if the published site uses another origin.
 2. Keep the allowed email private: set it as a Worker Secret using `npx wrangler secret put ALLOWED_EMAIL` and enter the one email address you will use for TREDO.
@@ -15,8 +22,8 @@ This Worker keeps Anthropic and OpenAI API keys on Cloudflare. The GitHub Pages 
    - `ALLOWED_EMAIL` (the same email permitted by your Access policy)
    - `ANTHROPIC_API_KEY`
    - `OPENAI_API_KEY` (optional; only needed for image generation)
-5. In Workers & Pages, open the Worker > Access and choose **Protect this Worker behind Access**. Protect production traffic and set the Allow policy to your exact email. Use a 30-day session if offered.
-6. Copy the production `workers.dev` URL and put it into the TREDO app's Gateway URL setting.
+5. The hostname-based Cloudflare Access application is already configured for `tredo-ai-gateway.aalalsawd.workers.dev`, with an Allow policy for the owner's exact email and a 30-day session. If you recreate it, use that hostname as the application domain and a matching public destination.
+6. The TREDO app's gateway URL is prefilled on the feature branch as `https://tredo-ai-gateway.aalalsawd.workers.dev`.
 
 ## Protection notes
 
