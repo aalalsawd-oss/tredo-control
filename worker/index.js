@@ -137,8 +137,15 @@ export default {
         const caption = String(body.caption || "").slice(0, 4000);
         const hashtags = String(body.hashtags || "").slice(0, 1000);
         const notes = String(body.notes || "").slice(0, 2000);
+        const accountId = String(body.account_id || "").slice(0, 80) || null;
+        const mediaName = body.media_name === undefined ? null : (String(body.media_name || "").slice(0, 255) || null);
+        const mediaType = body.media_type === undefined ? null : (String(body.media_type || "").slice(0, 100) || null);
         const scheduledAt = body.scheduled_at ? new Date(body.scheduled_at).toISOString() : null;
-        await db.prepare("UPDATE posts SET title=?, caption=?, hashtags=?, notes=?, scheduled_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_email=?").bind(title, caption, hashtags, notes, scheduledAt, postId, email.toLowerCase()).run();
+        if (accountId) {
+          const account = await db.prepare("SELECT id FROM accounts WHERE id = ? AND owner_email = ?").bind(accountId, email.toLowerCase()).first();
+          if (!account) return withCors(safeError("Account not found.", 404), cors);
+        }
+        await db.prepare("UPDATE posts SET account_id=COALESCE(?, account_id), title=?, caption=?, hashtags=?, notes=?, media_name=COALESCE(?, media_name), media_type=COALESCE(?, media_type), scheduled_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_email=?").bind(accountId, title, caption, hashtags, notes, mediaName, mediaType, scheduledAt, postId, email.toLowerCase()).run();
         await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action) VALUES (?, ?, 'post', ?, 'post_edited')").bind(crypto.randomUUID(), email.toLowerCase(), postId).run();
         return withCors(json({ ok: true, id: postId, status: "pending_approval" }), cors);
       }
