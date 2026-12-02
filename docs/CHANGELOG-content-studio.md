@@ -9,6 +9,8 @@
 
 6. **إصلاح CORS:** الـ Worker كان يسمح بـ GET/POST/OPTIONS فقط، فتعديل المنشور (PATCH) وحذفه (DELETE) من المتصفح كان يُحجب بالـ preflight. أضفت PATCH وDELETE مع اختبار.
 
+7. **إصلاح الاتصال عبر Cloudflare Access:** Access يرفض طلبات CORS preflight، فكل طلب JSON أو PATCH/DELETE من استوديو المحتوى كان يفشل بـ Failed to fetch. الاستوديو صار يرسل طلبات بسيطة فقط (GET بدون ترويسات، وPOST بنوع text/plain)، وأضيفت مسارات `POST /v1/studio/posts/:id/edit` و`/delete` بديلة عن PATCH/DELETE.
+
 ## لم يتغير (حسب طلبك)
 - لا ربط فعلي لحسابات التواصل، لا نشر ولا مراسلات تلقائية.
 - لا دمج لـ PR #2 ولا نشر على الإنتاج. لا migrations جديدة.
