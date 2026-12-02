@@ -822,7 +822,7 @@ function createWorkspaceDb(localDb){
     const leads=Object.entries(data.leads||{}), metrics=Object.entries(data.metrics||{}), settings=data.settings||{};
     let copied={leads:0,metrics:0,settings:0};
     for(const [id,l] of leads){await request('/v1/studio/leads','POST',{id,name:l.name||'—',channel:l.ch||'',product:l.product||'غير محدد',question:l.q||'',status:l.status||'جديد'});copied.leads++;}
-    for(const [,m] of metrics){if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(m.week||''))continue;await request('/v1/studio/metrics','POST',{week:m.week,views:m.views,visits:m.visits,likes:m.likes,comments:m.comments,shares:m.shares,followers:m.followers,telegram_joins:m.tg});copied.metrics++;}
+    for(const [,m] of metrics){if(!/^\d{4}-\d{2}-\d{2}$/.test(m.week||''))continue;await request('/v1/studio/metrics','POST',{week:m.week,views:m.views,visits:m.visits,likes:m.likes,comments:m.comments,shares:m.shares,followers:m.followers,telegram_joins:m.tg});copied.metrics++;}
     const brand=settings.brand&&settings.brand.text, lessons=settings.lessons&&settings.lessons.text;
     const payload={};if(typeof brand==='string')payload.brand=brand;if(typeof lessons==='string')payload.lessons=lessons;
     if(Object.keys(payload).length){await request('/v1/studio/settings','POST',payload);copied.settings=Object.keys(payload).length;}
