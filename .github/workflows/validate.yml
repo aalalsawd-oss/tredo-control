@@ -16,6 +16,21 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Validate D1 migration schema
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          from pathlib import Path
+
+          db = sqlite3.connect(":memory:")
+          db.executescript(Path("worker/migrations/0002_workspace_data.sql").read_text(encoding="utf-8"))
+          expected = {"leads", "metrics", "workspace_settings", "agent_runs", "upload_records"}
+          actual = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          missing = expected - actual
+          if missing:
+              raise SystemExit(f"Missing migration tables: {sorted(missing)}")
+          print(f"Validated {len(expected)} D1 tables and migration SQL.")
+          PY
       - name: Check Worker JavaScript syntax
         run: node --check worker/index.js
       - name: Check inline JavaScript in HTML
