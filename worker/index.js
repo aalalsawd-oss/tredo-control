@@ -95,7 +95,7 @@ export default {
         await db.prepare("INSERT INTO leads (id, owner_email, name, channel, product, question, status) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, channel=excluded.channel, product=excluded.product, question=excluded.question, status=excluded.status, updated_at=CURRENT_TIMESTAMP WHERE leads.owner_email=excluded.owner_email").bind(id, owner, name, channel, product, question, status).run();
         return withCors(json({ ok: true, id }, 201), cors);
       }
-      const leadProfile = studioUrl.pathname.match(/^\\/v1\\/studio\\/leads\\/([^/]+)\\/profile$/);
+      const leadProfile = studioUrl.pathname.match(/^\/v1\/studio\/leads\/([^/]+)\/profile$/);
       if (leadProfile && request.method === "POST") {
         let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
         const lead = await db.prepare("SELECT id FROM leads WHERE id = ? AND owner_email = ?").bind(leadProfile[1], owner).first();
