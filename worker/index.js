@@ -143,13 +143,13 @@ export default {
       }
       if (studioUrl.pathname === "/v1/studio/runs" && request.method === "POST") {
         let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
-        const id = crypto.randomUUID();
+        const id = String(body.id || crypto.randomUUID()).slice(0, 80);
         const agentId = String(body.agent_id || "").slice(0, 80);
         const task = String(body.task || "").slice(0, 5000);
         const output = String(body.output || "").slice(0, 20000);
         const status = String(body.status || "completed").slice(0, 40);
         if (!agentId || !output) return withCors(safeError("Agent and output are required.", 400), cors);
-        await db.prepare("INSERT INTO agent_runs (id, owner_email, agent_id, task, output, status) VALUES (?, ?, ?, ?, ?, ?)").bind(id, owner, agentId, task, output, status).run();
+        await db.prepare("INSERT INTO agent_runs (id, owner_email, agent_id, task, output, status) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING").bind(id, owner, agentId, task, output, status).run();
         return withCors(json({ ok: true, id }, 201), cors);
       }
 
@@ -160,11 +160,21 @@ export default {
       }
       if (studioUrl.pathname === "/v1/studio/uploads" && request.method === "POST") {
         let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
-        const id = crypto.randomUUID();
+        const id = String(body.id || crypto.randomUUID()).slice(0, 80);
         const fileName = String(body.file_name || "").slice(0, 255);
         if (!fileName) return withCors(safeError("File name is required.", 400), cors);
-        await db.prepare("INSERT INTO upload_records (id, owner_email, file_name, content_type, note, status) VALUES (?, ?, ?, ?, ?, ?)").bind(id, owner, fileName, String(body.content_type || "").slice(0, 100), String(body.note || "").slice(0, 2000), String(body.status || "جديد").slice(0, 40)).run();
+        await db.prepare("INSERT INTO upload_records (id, owner_email, file_name, content_type, note, status) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET file_name=excluded.file_name, content_type=excluded.content_type, note=excluded.note, status=excluded.status WHERE upload_records.owner_email=excluded.owner_email").bind(id, owner, fileName, String(body.content_type || "").slice(0, 100), String(body.note || "").slice(0, 2000), String(body.status || "جديد").slice(0, 40)).run();
         return withCors(json({ ok: true, id }, 201), cors);
+      }
+
+      const uploadStatus = studioUrl.pathname.match(/^\\/v1\\/studio\\/uploads\\/([^/]+)\\/status$/);
+      if (uploadStatus && request.method === "POST") {
+        let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
+        const status = String(body.status || "").slice(0, 40);
+        if (!status) return withCors(safeError("Status is required.", 400), cors);
+        const result = await db.prepare("UPDATE upload_records SET status = ? WHERE id = ? AND owner_email = ?").bind(status, uploadStatus[1], owner).run();
+        if (!result.meta?.changes) return withCors(safeError("Upload not found.", 404), cors);
+        return withCors(json({ ok: true, id: uploadStatus[1], status }), cors);
       }
 
       if (studioUrl.pathname === "/v1/studio/accounts" && request.method === "GET") {
