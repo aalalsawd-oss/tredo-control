@@ -24,7 +24,8 @@ jobs:
 
           db = sqlite3.connect(":memory:")
           db.executescript(Path("worker/migrations/0002_workspace_data.sql").read_text(encoding="utf-8"))
-          expected = {"leads", "metrics", "workspace_settings", "agent_runs", "upload_records"}
+          db.executescript(Path("worker/migrations/0003_social_conversations.sql").read_text(encoding="utf-8"))
+          expected = {"leads", "metrics", "workspace_settings", "agent_runs", "upload_records", "social_connections", "conversation_messages", "lead_sources"}
           actual = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = expected - actual
           if missing:
