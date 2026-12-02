@@ -1,0 +1,62 @@
+name: Validate TREDO Control
+
+on:
+  push:
+    branches: [feature/content-studio]
+  pull_request:
+    branches: [main]
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker JavaScript syntax
+        run: node --check worker/index.js
+      - name: Check inline JavaScript in HTML
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          class Scripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.active = False
+                  self.parts = []
+                  self.current = []
+
+              def handle_starttag(self, tag, attrs):
+                  if tag == "script":
+                      attrs = dict(attrs)
+                      self.active = not attrs.get("src")
+                      self.current = []
+
+              def handle_data(self, data):
+                  if self.active:
+                      self.current.append(data)
+
+              def handle_endtag(self, tag):
+                  if tag == "script" and self.active:
+                      self.parts.append("".join(self.current))
+                      self.active = False
+
+          for filename in ("index.html", "content-manager.html"):
+              path = Path(filename)
+              if not path.exists():
+                  continue
+              parser = Scripts()
+              parser.feed(path.read_text(encoding="utf-8"))
+              for number, script in enumerate(parser.parts, 1):
+                  if script.strip():
+                      target = Path("/tmp") / f"{path.stem}-{number}.js"
+                      target.write_text(script, encoding="utf-8")
+                      print(f"Checking {target}")
+                      import subprocess
+                      subprocess.run(["node", "--check", str(target)], check=True)
+          PY
