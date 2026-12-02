@@ -97,8 +97,8 @@ async function generateContent(){
   const content=[];if(file&&/^image\/(png|jpeg|gif|webp)$/.test(file.type)){if(file.size>5*1024*1024)throw new Error('الصورة أكبر من 5MB؛ قلّل حجمها ثم أعد المحاولة');const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file)});content.push({type:'image',source:{type:'base64',media_type:file.type,data:encoded}})}content.push({type:'text',text:prompt});const res=await fetch(gateway+'/v1/messages',{method:'POST',credentials:'include',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({model,max_tokens:1200,stream:false,messages:[{role:'user',content}]})});
   const raw=await res.text();let payload;try{payload=JSON.parse(raw)}catch(e){throw new Error('تعذر قراءة رد بوابة الذكاء الاصطناعي')}
   if(!res.ok)throw new Error(payload.error?.message||'فشل الاتصال بالذكاء الاصطناعي ('+res.status+')');
-  const answer=(payload.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('\\n');
-  const match=answer.match(/\\{[\\s\\S]*\\}/);if(!match)throw new Error('الاقتراح لم يصل بصيغة صحيحة؛ جرّب مرة ثانية');
+  const answer=(payload.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('\n');
+  const match=answer.match(/\{[\s\S]*\}/);if(!match)throw new Error('الاقتراح لم يصل بصيغة صحيحة؛ جرّب مرة ثانية');
   const result=JSON.parse(match[0]);
   if(typeof result.caption!=='string'||!Array.isArray(result.hashtags))throw new Error('الاقتراح ناقص');
   $('caption').value=result.caption.trim();$('tags').value=result.hashtags.join(' ');
