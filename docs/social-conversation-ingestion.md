@@ -19,3 +19,12 @@ This branch adds the database foundation for importing conversations that the co
 
 ## Current implementation status
 This commit creates the storage schema only. It does not connect provider apps, create OAuth credentials, register webhooks, import messages, or deploy the Worker. Provider-specific adapters must verify webhook authenticity and OAuth state before writing to these tables.
+
+## Control-panel interface
+The branch also includes `social-center.html`, embedded in the main TREDO Control navigation. It provides:
+- Separate setup placeholders for TikTok, Instagram, and Telegram.
+- A unified read-only inbox layout and customer-interest categories.
+- Empty analytics states until verified provider data is available.
+- Explicit pending/not-connected status; OAuth and webhook controls remain disabled until provider adapters and credentials are configured.
+
+This is a user-interface scaffold only. It does not create provider connections, expose live callback URLs, or import conversations. Do not describe the platforms as connected until OAuth/webhook verification and an authenticated import test succeed.
