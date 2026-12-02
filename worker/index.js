@@ -111,6 +111,30 @@ export default {
           .bind(owner, "lead_profile:" + leadProfile[1], JSON.stringify(profile)).run();
         return withCors(json({ ok: true, profile }), cors);
       }
+      const leadFollowups = studioUrl.pathname.match(/^\/v1\/studio\/leads\/([^/]+)\/followups$/);
+      if (leadFollowups && request.method === "POST") {
+        let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
+        const lead = await db.prepare("SELECT id FROM leads WHERE id = ? AND owner_email = ?").bind(leadFollowups[1], owner).first();
+        if (!lead) return withCors(safeError("Lead not found.", 404), cors);
+        const key = "lead_profile:" + leadFollowups[1];
+        const stored = await db.prepare("SELECT value_text FROM workspace_settings WHERE owner_email = ? AND setting_key = ?").bind(owner, key).first();
+        let profile = {}; try { profile = JSON.parse(stored?.value_text || "{}"); } catch {}
+        const entry = {
+          id: crypto.randomUUID(),
+          type: String(body.type || "مكالمة").slice(0, 30),
+          note: String(body.note || "").trim().slice(0, 1500),
+          occurred_at: String(body.occurred_at || new Date().toISOString()).slice(0, 30),
+          created_at: new Date().toISOString()
+        };
+        if (!entry.note) return withCors(safeError("Follow-up note is required.", 400), cors);
+        profile.followups = Array.isArray(profile.followups) ? profile.followups : [];
+        profile.followups.unshift(entry);
+        profile.followups = profile.followups.slice(0, 100);
+        profile.updated_at = new Date().toISOString();
+        await db.prepare("INSERT INTO workspace_settings (owner_email, setting_key, value_text, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(owner_email, setting_key) DO UPDATE SET value_text=excluded.value_text, updated_at=CURRENT_TIMESTAMP")
+          .bind(owner, key, JSON.stringify(profile)).run();
+        return withCors(json({ ok: true, followup: entry, followups: profile.followups }), cors);
+      }
       const leadStatus = studioUrl.pathname.match(/^\/v1\/studio\/leads\/([^/]+)\/status$/);
       if (leadStatus && request.method === "POST") {
         let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
