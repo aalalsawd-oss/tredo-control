@@ -796,15 +796,22 @@ function createWorkspaceDb(localDb){
     if(c==='leads'){const j=await request('/v1/studio/leads');cache.leads=(j.leads||[]).map(mapLead);}
     if(c==='metrics'){const j=await request('/v1/studio/metrics');cache.metrics=(j.metrics||[]).map(mapMetric);}
     if(c==='settings'){const j=await request('/v1/studio/settings');Object.assign(settings,j.settings||{});}
+    if(c==='runs'){const j=await request('/v1/studio/runs');cache.runs=(j.runs||[]).map(x=>({id:x.id,agent:x.agent_id,task:x.task,output:x.output,status:x.status,createdAt:Date.parse(x.created_at||'')||Date.now()}));}
+    if(c==='uploads'){const j=await request('/v1/studio/uploads');cache.uploads=(j.uploads||[]).map(x=>({id:x.id,name:x.file_name,ctype:x.content_type,note:x.note,status:x.status,createdAt:Date.parse(x.created_at||'')||Date.now()}));}
     notify();
   }
-  const cache={leads:[],metrics:[]};
+  const cache={leads:[],metrics:[],runs:[],uploads:[]};
   function query(c,ord,dir,lim){
     const run=()=>{let rows=(cache[c]||[]).slice();if(ord)rows.sort((a,b)=>String(a[ord]||'').localeCompare(String(b[ord]||''))*(dir==='desc'?-1:1));if(lim)rows=rows.slice(0,lim);const docs=rows.map(x=>snap(x.id,x));return{docs,size:docs.length,empty:!docs.length};};
     return{orderBy:(f,d)=>query(c,f,d||'asc',lim),limit:n=>query(c,ord,dir,n),
       onSnapshot:(next,fail)=>{let active=true;const fn=()=>{if(active)next(run())};listeners.add(fn);refresh(c).then(fn).catch(e=>fail&&fail(e));return()=>{active=false;listeners.delete(fn)};},
       get:async()=>{await refresh(c);return run();},
-      add:async v=>{if(c!=='leads')throw{message:'الإضافة غير مدعومة لهذا القسم.'};const id=crypto.randomUUID();await request('/v1/studio/leads','POST',{id,name:v.name,channel:v.ch,product:v.product,question:v.q,status:v.status});await refresh(c);return doc(c+'/'+id);}
+      add:async v=>{const id=v.id||crypto.randomUUID();
+        if(c==='leads')await request('/v1/studio/leads','POST',{id,name:v.name,channel:v.ch,product:v.product,question:v.q,status:v.status});
+        else if(c==='runs')await request('/v1/studio/runs','POST',{id,agent_id:v.agent,task:v.task,output:v.output,status:'completed'});
+        else if(c==='uploads')await request('/v1/studio/uploads','POST',{id,file_name:v.name,content_type:v.ctype,note:v.note,status:v.status});
+        else throw{message:'الإضافة غير مدعومة لهذا القسم.'};
+        await refresh(c);return doc(c+'/'+id);}
     };
   }
   function doc(path){const [c,id]=path.split('/');
@@ -813,7 +820,7 @@ function createWorkspaceDb(localDb){
       set:async v=>{if(c==='settings'){const k=id==='brand'?'brand':'lessons';await request('/v1/studio/settings','POST',{[k]:String(v.text||'')});settings[k]=String(v.text||'');notify();return;}
         if(c==='metrics'){await request('/v1/studio/metrics','POST',{week:v.week,views:v.views,visits:v.visits,likes:v.likes,comments:v.comments,shares:v.shares,followers:v.followers,telegram_joins:v.tg});await refresh(c);return;}
         throw{message:'الحفظ غير مدعوم لهذا القسم.'};},
-      update:async v=>{if(c==='leads'&&Object.prototype.hasOwnProperty.call(v,'status')){await request('/v1/studio/leads/'+encodeURIComponent(id)+'/status','POST',{status:v.status});await refresh(c);return;}throw{message:'التعديل غير مدعوم لهذا القسم.'};},
+      update:async v=>{if(c==='leads'&&Object.prototype.hasOwnProperty.call(v,'status')){await request('/v1/studio/leads/'+encodeURIComponent(id)+'/status','POST',{status:v.status});await refresh(c);return;}if(c==='uploads'&&Object.prototype.hasOwnProperty.call(v,'status')){await request('/v1/studio/uploads/'+encodeURIComponent(id)+'/status','POST',{status:v.status});await refresh(c);return;}throw{message:'التعديل غير مدعوم لهذا القسم.'};},
       delete:async()=>{throw{message:'الحذف غير متاح من واجهة الخادم حالياً.'};},
       onSnapshot:(next,fail)=>{let active=true;const fn=()=>{if(!active)return;const value=c==='settings'?(settings[id==='brand'?'brand':'lessons']!==undefined?{text:settings[id==='brand'?'brand':'lessons']}:undefined):(cache[c]||[]).find(x=>x.id===id);next(snap(id,value));};listeners.add(fn);refresh(c==='settings'?'settings':c).then(fn).catch(e=>fail&&fail(e));return()=>{active=false;listeners.delete(fn)};}
     };
@@ -828,7 +835,7 @@ function createWorkspaceDb(localDb){
     if(Object.keys(payload).length){await request('/v1/studio/settings','POST',payload);copied.settings=Object.keys(payload).length;}
     await refresh('leads');await refresh('metrics');await refresh('settings');return copied;
   }
-  return{collection:c=>['leads','metrics'].includes(c)?query(c):localDb.collection(c),doc:p=>p.startsWith('settings/')?doc(p):localDb.doc(p),migrateLegacy};
+  return{collection:c=>['leads','metrics','runs','uploads'].includes(c)?query(c):localDb.collection(c),doc:p=>p.startsWith('settings/')?doc(p):localDb.doc(p),migrateLegacy};
 }
 
 /* ---------- boot ---------- */
