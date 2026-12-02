@@ -11,6 +11,9 @@
 
 7. **إصلاح الاتصال عبر Cloudflare Access:** Access يرفض طلبات CORS preflight، فكل طلب JSON أو PATCH/DELETE من استوديو المحتوى كان يفشل بـ Failed to fetch. الاستوديو صار يرسل طلبات بسيطة فقط (GET بدون ترويسات، وPOST بنوع text/plain)، وأضيفت مسارات `POST /v1/studio/posts/:id/edit` و`/delete` بديلة عن PATCH/DELETE.
 
+8. **حذف حسابات النشر فعلياً:** كان الحذف محلياً فقط والحساب يرجع بعد المزامنة. أضيف `POST /v1/studio/accounts/:id/delete` (يرفض الحذف إذا الحساب عليه منشورات) والواجهة صارت تستدعيه.
+9. **وثيقة تخطيط ربط Telegram:** `docs/telegram-connection-plan.md` (تخطيط فقط، غير مفعّل).
+
 ## لم يتغير (حسب طلبك)
 - لا ربط فعلي لحسابات التواصل، لا نشر ولا مراسلات تلقائية.
 - لا دمج لـ PR #2 ولا نشر على الإنتاج. لا migrations جديدة.

@@ -4,14 +4,18 @@ import assert from "node:assert/strict";
 import worker from "../worker/index.js";
 
 // Minimal fake D1: returns the configured post for SELECT ... FROM posts, records writes.
-function fakeDb(postStatus) {
+function fakeDb(postStatus, opts = {}) {
   const writes = [];
   return {
     writes,
     prepare(sql) {
       return {
         bind() { return this; },
-        async first() { return /FROM posts/i.test(sql) ? (postStatus ? { id: "p1", status: postStatus } : null) : null; },
+        async first() {
+          if (/COUNT\(\*\)/i.test(sql)) return { n: opts.accountPosts || 0 };
+          if (/FROM accounts/i.test(sql)) return opts.noAccount ? null : { id: "a1" };
+          return /FROM posts/i.test(sql) ? (postStatus ? { id: "p1", status: postStatus } : null) : null;
+        },
         async all() { return { results: [] }; },
         async run() { writes.push(sql); return { meta: { changes: 1 } }; }
       };
@@ -75,4 +79,14 @@ test("alias keeps the pending-only rule for edits", async () => {
 test("plain DELETE and PATCH still work", async () => {
   assert.equal((await call("/v1/studio/posts/p1", fakeDb("pending_approval"), "DELETE")).status, 200);
   assert.equal((await worker.fetch(new Request("https://gw.example/v1/studio/posts/p1", { method: "PATCH", body: "{}" }), env(fakeDb("pending_approval")), ctx)).status, 200);
+});
+
+test("account delete: ok, 404 when missing, 409 while posts still use it", async () => {
+  const ok = fakeDb("pending_approval");
+  assert.equal((await call("/v1/studio/accounts/a1/delete", ok)).status, 200);
+  assert.equal(ok.writes.filter((q) => /DELETE FROM accounts/i.test(q)).length, 1);
+  assert.equal((await call("/v1/studio/accounts/a1/delete", fakeDb("pending_approval", { noAccount: true }))).status, 404);
+  const busy = fakeDb("pending_approval", { accountPosts: 2 });
+  assert.equal((await call("/v1/studio/accounts/a1/delete", busy)).status, 409);
+  assert.equal(busy.writes.filter((q) => /DELETE FROM accounts/i.test(q)).length, 0);
 });

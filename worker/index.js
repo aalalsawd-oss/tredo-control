@@ -217,6 +217,17 @@ export default {
         return withCors(json({ ok: true, id: uploadStatus[1], status }), cors);
       }
 
+      const accountDelete = studioUrl.pathname.match(/^\/v1\/studio\/accounts\/([^/]+)\/delete$/);
+      if (accountDelete && request.method === "POST") {
+        const accountId = accountDelete[1];
+        const account = await db.prepare("SELECT id FROM accounts WHERE id = ? AND owner_email = ?").bind(accountId, email.toLowerCase()).first();
+        if (!account) return withCors(safeError("Account not found.", 404), cors);
+        const used = await db.prepare("SELECT COUNT(*) AS n FROM posts WHERE account_id = ? AND owner_email = ?").bind(accountId, email.toLowerCase()).first();
+        if (used && Number(used.n) > 0) return withCors(safeError("Account still has posts. Delete or move them first.", 409), cors);
+        await db.prepare("DELETE FROM accounts WHERE id = ? AND owner_email = ?").bind(accountId, email.toLowerCase()).run();
+        await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action) VALUES (?, ?, 'account', ?, 'account_deleted')").bind(crypto.randomUUID(), email.toLowerCase(), accountId).run();
+        return withCors(json({ ok: true, id: accountId, deleted: true }), cors);
+      }
       if (studioUrl.pathname === "/v1/studio/accounts" && request.method === "GET") {
         const result = await db.prepare("SELECT id, platform, username, display_name, status, created_at FROM accounts WHERE owner_email = ? ORDER BY created_at DESC").bind(email.toLowerCase()).all();
         return withCors(json({ ok: true, accounts: result.results || [] }, 200, { "Cache-Control": "no-store" }), cors);
