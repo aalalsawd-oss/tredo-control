@@ -199,8 +199,8 @@ test("cron sync is throttled: recently synced accounts are skipped, stale ones a
   const db = makeDb(), e = env(db);
   seed(db, "fresh", "o1", []); seed(db, "stale", "o2", []);
   for (const id of ["fresh", "stale"]) db.sqlite.prepare("UPDATE tiktok_accounts SET access_token_enc = ?, refresh_token_enc = ? WHERE id = ?").run(await encryptToken(e, "act.A"), await encryptToken(e, "rft.R"), id);
-  db.sqlite.prepare("UPDATE tiktok_accounts SET last_synced_at = ? WHERE id = 'fresh'").run(new Date().toISOString());
-  db.sqlite.prepare("UPDATE tiktok_accounts SET last_synced_at = ? WHERE id = 'stale'").run(new Date(Date.now() - 13 * 3600000).toISOString());
+  db.sqlite.prepare("UPDATE tiktok_accounts SET last_synced_at = CURRENT_TIMESTAMP WHERE id = 'fresh'").run(); // D1 CURRENT_TIMESTAMP format ("YYYY-MM-DD HH:MM:SS")
+  db.sqlite.prepare("UPDATE tiktok_accounts SET last_synced_at = ? WHERE id = 'stale'").run(new Date(Date.now() - 13 * 3600000).toISOString().replace("T", " ").slice(0, 19));
   const real = globalThis.fetch; let videoCalls = 0;
   globalThis.fetch = async url => { const u = String(url); if (u.includes("/video/list/")) videoCalls++; return new Response(JSON.stringify(u.includes("/user/info/") ? { data: { user: { open_id: "x" } } } : { data: { videos: [], has_more: false } }), { status: 200, headers: { "content-type": "application/json" } }); };
   try { const out = await syncAllConnected(e); assert.equal(out.synced, 1); assert.equal(videoCalls, 1); } finally { globalThis.fetch = real; }

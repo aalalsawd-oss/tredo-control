@@ -352,7 +352,7 @@ export async function syncAllConnected(env) {
   if (!cfg.ready || !env.TREDO_DB) return { skipped: true, synced: 0, failed: 0 };
   // The Worker cron may fire every few minutes: only sync accounts not synced during the last 12 hours (about twice a day).
   const cutoff = new Date(Date.now() - 12 * 3600000).toISOString();
-  const rows = await env.TREDO_DB.prepare("SELECT id, owner_email FROM tiktok_accounts WHERE status = 'connected' AND (last_synced_at IS NULL OR last_synced_at < ?) LIMIT 100").bind(cutoff).all();
+  const rows = await env.TREDO_DB.prepare("SELECT id, owner_email FROM tiktok_accounts WHERE status = 'connected' AND (last_synced_at IS NULL OR datetime(last_synced_at) < datetime(?)) LIMIT 100").bind(cutoff).all();
   let synced = 0, failed = 0;
   for (const a of rows.results || []) {
     try { const out = await syncAccount(env, cfg, a.owner_email, a.id); if (out.error) failed++; else synced++; } catch { failed++; }
