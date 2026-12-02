@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1220"><title>TREDO | تحليل حسابات TikTok</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121b2c;--panel2:#172338;--ink:#e7ecf4;--muted:#9eacc2;--line:#293750;--gold:#e3ac3c;--green:#45c58b;--blue:#7fa2f5;--red:#e87979;font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 90% 0%,#1b2b45 0,transparent 42%),var(--bg);color:var(--ink);line-height:1.7}
+main{max-width:1180px;margin:auto;padding:18px 14px 60px}
+h1{font-size:22px;margin:2px 0}h2{font-size:18px;margin:0 0 8px}h3{font-size:15px;margin:14px 0 6px}.brand{font-size:12px;color:var(--gold);letter-spacing:.08em}.muted,.hint{color:var(--muted);font-size:13px}
+.card{background:linear-gradient(145deg,rgba(24,37,58,.96),rgba(16,26,43,.98));border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.between{justify-content:space-between}
+button,select,input{font:inherit;font-size:14px;border-radius:10px;border:1px solid var(--line);background:#1b2a42;color:var(--ink);padding:8px 12px}
+button{cursor:pointer}button.primary{background:var(--gold);border-color:var(--gold);color:#211806;font-weight:700}button.on{background:#27406a;border-color:var(--blue)}button:disabled{opacity:.5;cursor:not-allowed}
+input,select{background:#0b1423}button:focus-visible,input:focus,select:focus{outline:2px solid var(--blue);outline-offset:1px}
+.pill{font-size:11px;border-radius:99px;padding:2px 10px;border:1px solid var(--line);white-space:nowrap;display:inline-block}
+.ok{color:var(--green)}.warn{color:#f0c76e}.bad{color:var(--red)}
+.pill.ok{border-color:#2f6b52;background:#12291f}.pill.warn{border-color:#725a2c;background:#3a2d16}.pill.bad{border-color:#6b3a3a;background:#2c1818}
+.notice{border:1px solid #6b552d;background:#2c2417;color:#f1d69b;border-radius:12px;padding:10px 13px;margin-top:10px;font-size:13px}
+.notice.okk{border-color:#2f6b52;background:#12291f;color:#a9e6c8}.notice.badd{border-color:#6b3a3a;background:#2c1818;color:#f3b3b3}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}table{border-collapse:collapse;width:100%;min-width:640px;font-size:13px}th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:start;white-space:nowrap}th{color:var(--muted);font-weight:500}td.n{font-variant-numeric:tabular-nums}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}.kpi{background:var(--panel2);border-radius:12px;padding:10px}.kpi b{display:block;font-size:19px;font-variant-numeric:tabular-nums}.kpi span{font-size:12px;color:var(--muted)}
+details.acc{border:1px solid var(--line);border-radius:14px;margin-top:10px;background:#101a2b}details.acc>summary{cursor:pointer;padding:12px 14px;list-style:none;display:flex;gap:10px;align-items:center;flex-wrap:wrap}details.acc>summary::-webkit-details-marker{display:none}.acc-body{padding:0 14px 14px}
+.avatar{width:38px;height:38px;border-radius:50%;background:var(--panel2);border:1px solid var(--line);object-fit:cover;display:grid;place-items:center;color:var(--muted)}
+ul.tight{margin:4px 0;padding-inline-start:20px;font-size:13px}ul.tight li{margin:3px 0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.bar{height:8px;background:#0b1423;border-radius:99px;overflow:hidden;min-width:90px}.bar>i{display:block;height:100%;background:var(--green)}.bar.close>i{background:#f0c76e}.bar.behind>i{background:var(--red)}
+.up{color:var(--green)}.down{color:var(--red)}
+.empty{border:1px dashed #3b4c66;border-radius:14px;padding:20px;text-align:center;color:var(--muted);background:#111c2d}
+form.inline{display:flex;gap:8px;flex-wrap:wrap;align-items:end}form.inline label{display:grid;gap:3px;font-size:12px;color:var(--muted)}
+@media(max-width:600px){main{padding:12px 10px 50px}th,td{padding:7px 8px}}
+@media print{body{background:#fff;color:#000}.card,details.acc{background:#fff;border-color:#bbb}.noprint{display:none!important}.muted,.hint,th{color:#444}details.acc:not([open])>.acc-body{display:block}}
+</style></head>
+<body><main>
+<div class="brand">TREDO • TIKTOK ANALYTICS</div>
+<h1>تحليل حسابات TikTok</h1>
+<div class="muted">أرقام حقيقية من TikTok API الرسمي للحسابات المرتبطة فقط. أي رقم غير متاح يظهر «—» ولا يُعوَّض بتقدير.</div>
+<div id="msg" role="status" aria-live="polite"></div>
+
+<section class="card">
+  <div class="row between noprint">
+    <div class="row" id="periods" role="tablist" aria-label="الفترة">
+      <button data-p="daily">يومي</button><button data-p="weekly" class="on">أسبوعي</button><button data-p="monthly">شهري</button>
+    </div>
+    <div class="row">
+      <button class="primary" id="btn-sync">مزامنة كل الحسابات</button>
+      <button id="btn-csv">تصدير CSV</button><button id="btn-json">تصدير JSON</button><button id="btn-print">طباعة / PDF</button>
+    </div>
+  </div>
+  <div class="hint" id="meta" style="margin-top:6px"></div>
+  <div id="limits"></div>
+</section>
+
+<section class="card" id="overview-card"><h2>نظرة عامة على كل الحسابات</h2><div id="overview" class="muted">جاري التحميل…</div></section>
+<section class="card" id="compare-card"><h2>مقارنة الحسابات وترتيبها</h2><div id="compare" class="muted"></div></section>
+<section class="card"><h2>تقرير مستقل لكل حساب</h2><div id="reports" class="muted"></div></section>
+<section class="card noprint">
+  <h2>الأهداف ومؤشرات الأداء</h2>
+  <div class="hint">هدف لكل حساب. أهداف الأرقام (متابعين، مشاهدات…) تعني الزيادة المطلوبة خلال الفترة ومحسوبة من اللقطات اليومية. أهداف «يدوي» (زيارات أو أعضاء القناة) لا مصدر لها في TikTok فتُحدَّث يدوياً.</div>
+  <form class="inline" id="goal-form" style="margin-top:8px">
+    <label>الحساب<select id="g-account" required></select></label>
+    <label>المؤشر<select id="g-metric" required></select></label>
+    <label>الفترة<select id="g-period"><option value="weekly">أسبوعي</option><option value="monthly">شهري</option></select></label>
+    <label>الهدف<input id="g-target" type="number" min="0.01" step="any" required style="width:110px"></label>
+    <label>وصف (اختياري)<input id="g-label" maxlength="120" style="width:170px"></label>
+    <label id="g-cur-wrap" hidden>القيمة الحالية<input id="g-current" type="number" step="any" style="width:110px"></label>
+    <button class="primary">إضافة هدف</button>
+  </form>
+  <div id="goals" style="margin-top:10px"></div>
+</section>
+</main>
+<script>
+(function(){
+'use strict';
+const DEFAULT_GATEWAY='https://tredo-ai-gateway.aalalsawd.workers.dev';
+let BASE=DEFAULT_GATEWAY;try{BASE=(localStorage.getItem('tredo-setting-gateway')||DEFAULT_GATEWAY).replace(/\/+$/,'')}catch(e){}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=new Intl.NumberFormat('en-US');
+const n=v=>v==null?'—':nf.format(v);
+const pc=v=>v==null?'—':v+'%';
+const when=d=>{if(!d)return '—';const t=new Date(String(d).includes('T')?d:String(d).replace(' ','T')+'Z');return Number.isNaN(+t)?'—':t.toLocaleString('ar-IQ',{dateStyle:'medium',timeStyle:'short'})};
+const safeImg=u=>/^https:\/\//.test(u||'')?u:'';
+const STATUS={connected:['متصل','ok'],expired:['يحتاج إعادة ربط','warn'],disconnected:['مفصول','bad'],error:['خطأ','bad']};
+const PLABEL={daily:'اليوم مقابل أمس',weekly:'آخر 7 أيام مقابل 7 قبلها',monthly:'آخر 30 يوماً مقابل 30 قبلها'};
+const STATUS_GOAL={achieved:['تحقق ✓','ok'],close:['قريب','warn'],behind:['متأخر','bad'],no_data:['لا بيانات','warn']};
+let period='weekly',data=null,goalMetrics={};
+
+async function api(path,post,body){
+  const init={credentials:'include',method:post?'POST':'GET'};
+  if(post){init.headers={'Content-Type':'text/plain;charset=UTF-8'};init.body=JSON.stringify(body||{})}
+  let res;try{res=await fetch(BASE+path,init)}catch(e){throw new Error('تعذر الاتصال بالخادم. تأكد من تسجيل الدخول عبر Cloudflare Access.')}
+  let j=null;try{j=await res.json()}catch(e){}
+  if(!res.ok){const err=new Error((j&&j.error&&j.error.message)||('خطأ '+res.status));err.status=res.status;throw err}
+  return j;
+}
+function say(t,k){$('msg').innerHTML=t?'<div class="notice '+(k||'')+'">'+esc(t)+'</div>':''}
+function delta(c){
+  if(!c||c.delta==null)return '<span class="muted">—</span>';
+  const cls=c.delta>0?'up':c.delta<0?'down':'muted';const sign=c.delta>0?'+':'';
+  return '<span class="'+cls+'" dir="ltr">'+sign+nf.format(c.delta)+(c.delta_pct!=null?' ('+sign+c.delta_pct+'%)':'')+'</span>';
+}
+function pill(txt,cls){return '<span class="pill '+cls+'">'+esc(txt)+'</span>'}
+
+function renderLimits(){
+  const rs=data.reports;let html='';
+  if(rs.some(r=>r.profile.followers_unavailable))html+='<div class="notice">عدد المتابعين ونموّهم غير متاحين بعد: صلاحية <b dir="ltr">user.info.stats</b> غير مفعّلة على التطبيق. تُضاف بعد موافقة TikTok ثم يعيد كل صاحب حساب الربط.</div>';
+  html+='<div class="notice">نصوص التعليقات وديموغرافيا الجمهور وزمن المشاهدة <b>غير متاحة</b> عبر TikTok API الرسمي، لذلك لا يوجد تصنيف مشاعر ولا استخراج أسئلة من التعليقات. المتاح فعلياً: عدد التعليقات والإعجابات والمشاركات والمشاهدات لكل فيديو.</div>';
+  $('limits').innerHTML=html;
+}
+function renderOverview(){
+  const rs=data.reports;
+  if(!rs.length){$('overview').innerHTML='<div class="empty"><b>ماكو حسابات مرتبطة بعد</b><br>اربط حساباً من تبويب «ربط TikTok» ثم اضغط مزامنة.</div>';return}
+  const rank={};data.comparison.ranking.forEach(r=>rank[r.id]=r);
+  const rows=rs.map(r=>{
+    const st=STATUS[r.account.status]||[r.account.status,'warn'];const g=r.growth;
+    return '<tr><td><b>'+esc(r.account.name)+'</b>'+(r.account.username?' <span class="muted" dir="ltr">@'+esc(r.account.username)+'</span>':'')+(r.account.label?' '+pill(r.account.label,''):'')+'</td><td>'+pill(st[0],st[1])+'</td>'+
+    '<td class="n">'+n(r.profile.followers)+'</td><td class="n">'+n(r.totals.views)+'</td><td class="n">'+n(r.totals.likes)+'</td><td class="n">'+n(r.totals.comments)+'</td><td class="n">'+n(r.totals.shares)+'</td><td class="n">'+pc(r.totals.engagement_rate)+'</td>'+
+    '<td class="n" dir="ltr">'+(g.views==null?'—':(g.views>=0?'+':'')+nf.format(g.views))+'</td><td class="n" dir="ltr">'+(g.followers==null?'—':(g.followers>=0?'+':'')+nf.format(g.followers))+'</td><td>'+esc(when(r.account.last_synced_at))+'</td><td class="n">'+(rank[r.account.id]&&rank[r.account.id].score!=null?rank[r.account.id].score:'—')+'</td></tr>';
+  }).join('');
+  const tot=rs.reduce((a,r)=>({v:a.v+r.totals.views,l:a.l+r.totals.likes,c:a.c+r.totals.comments,s:a.s+r.totals.shares,n:a.n+r.totals.tracked_videos}),{v:0,l:0,c:0,s:0,n:0});
+  const er=tot.v?Math.round((tot.l+tot.c+tot.s)/tot.v*10000)/100:null;
+  $('overview').innerHTML='<div class="kpis"><div class="kpi"><b>'+rs.length+'</b><span>حسابات</span></div><div class="kpi"><b>'+n(tot.n)+'</b><span>فيديوهات محللة</span></div><div class="kpi"><b>'+n(tot.v)+'</b><span>إجمالي المشاهدات</span></div><div class="kpi"><b>'+n(tot.l)+'</b><span>إعجابات</span></div><div class="kpi"><b>'+n(tot.c)+'</b><span>تعليقات</span></div><div class="kpi"><b>'+n(tot.s)+'</b><span>مشاركات</span></div><div class="kpi"><b>'+pc(er)+'</b><span>معدل التفاعل</span></div></div>'+
+  '<div class="scroll"><table><thead><tr><th>الحساب</th><th>الاتصال</th><th>المتابعون</th><th>مشاهدات</th><th>إعجابات</th><th>تعليقات</th><th>مشاركات</th><th>تفاعل</th><th>نمو المشاهدات</th><th>نمو المتابعين</th><th>آخر مزامنة</th><th>النقاط</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+  '<div class="hint">معدل التفاعل = (إعجابات + تعليقات + مشاركات) ÷ مشاهدات. النمو من لقطات يومية تتراكم مع كل مزامنة.</div>';
+}
+function renderCompare(){
+  const c=data.comparison,rs=data.reports;
+  if(rs.length<2){$('compare').innerHTML='<div class="empty">الترتيب يحتاج حسابين مرتبطين على الأقل.</div>';return}
+  const name=id=>{const r=rs.find(x=>x.account.id===id);return r?esc(r.account.name):'—'};
+  const rows=c.ranking.map(r=>'<tr><td class="n">'+r.rank+'</td><td><b>'+esc(r.name)+'</b></td><td class="n"><b>'+(r.score==null?'—':r.score)+'</b></td><td class="n">'+pc(r.engagement_rate)+'</td><td class="n">'+n(r.avg_views)+'</td><td class="n">'+r.videos_last_30d+'</td><td class="n" dir="ltr">'+(r.growth_views==null?'—':'+'+nf.format(r.growth_views))+'</td></tr>').join('');
+  let alerts='';
+  if(c.declining.length)alerts='<div class="notice badd"><b>حسابات تراجع أداؤها:</b><ul class="tight">'+c.declining.map(d=>'<li><b>'+esc(d.name)+'</b>: '+d.reasons.map(esc).join(' • ')+'</li>').join('')+'</ul></div>';
+  $('compare').innerHTML='<div class="kpis"><div class="kpi"><b>'+name(c.best_overall)+'</b><span>الأفضل أداءً (مركّب)</span></div><div class="kpi"><b>'+name(c.most_active)+'</b><span>الأكثر نشاطاً (آخر 30 يوماً)</span></div></div>'+alerts+
+  '<div class="scroll"><table><thead><tr><th>#</th><th>الحساب</th><th>النقاط</th><th>تفاعل</th><th>متوسط مشاهدات الفيديو</th><th>فيديوهات 30 يوماً</th><th>نمو المشاهدات</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+  '<div class="hint">'+esc(c.scoring.note)+' الأوزان: تفاعل '+c.scoring.weights.e+'%، متوسط المشاهدات '+c.scoring.weights.a+'%، انتظام '+c.scoring.weights.c+'%، نمو '+c.scoring.weights.g+'%.</div>';
+}
+function vidTable(list){
+  if(!list.length)return '<div class="hint">لا توجد بيانات كافية.</div>';
+  return '<div class="scroll"><table><thead><tr><th>الفيديو</th><th>مشاهدات</th><th>إعجابات</th><th>تعليقات</th><th>مشاركات</th><th>تفاعل</th></tr></thead><tbody>'+list.map(v=>'<tr><td style="white-space:normal;min-width:180px">'+(v.share_url&&/^https:\/\//.test(v.share_url)?'<a style="color:#8fb4ff" target="_blank" rel="noopener noreferrer" href="'+esc(v.share_url)+'">':'<span>')+esc((v.title||v.video_id).slice(0,80))+(v.share_url&&/^https:\/\//.test(v.share_url)?'</a>':'</span>')+'</td><td class="n">'+n(v.views)+'</td><td class="n">'+n(v.likes)+'</td><td class="n">'+n(v.comments)+'</td><td class="n">'+n(v.shares)+'</td><td class="n">'+pc(v.engagement_rate)+'</td></tr>').join('')+'</tbody></table></div>';
+}
+function groupTable(rows){
+  if(!rows||!rows.length)return '<div class="hint">لا توجد بيانات.</div>';
+  return '<div class="scroll"><table style="min-width:420px"><thead><tr><th>المجموعة</th><th>فيديوهات</th><th>متوسط مشاهدات</th><th>تفاعل</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.name)+'</td><td class="n">'+r.count+'</td><td class="n">'+n(r.avg_views)+'</td><td class="n">'+pc(r.engagement_rate)+'</td></tr>').join('')+'</tbody></table></div>';
+}
+const list=a=>a&&a.length?'<ul class="tight">'+a.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>':'<div class="hint">لا يوجد ما يكفي من البيانات.</div>';
+function goalBar(g){
+  const st=STATUS_GOAL[g.status]||['—','warn'];const w=Math.max(0,Math.min(100,g.progress_pct||0));
+  return '<div class="row between" style="padding:8px 0;border-top:1px solid var(--line)"><div style="min-width:180px"><b>'+esc(g.label||g.metric_label)+'</b> <span class="hint">'+esc(g.metric_label)+' • '+(g.period==='monthly'?'شهري':'أسبوعي')+'</span>'+(g.note?'<div class="hint">'+esc(g.note)+'</div>':'')+'</div>'+
+  '<div style="flex:1;min-width:140px"><div class="bar '+(g.status==='close'?'close':g.status==='behind'?'behind':'')+'"><i style="width:'+w+'%"></i></div><div class="hint">'+n(g.current)+' / '+n(g.target)+' ('+pc(g.progress_pct)+')</div></div><div class="row">'+pill(st[0],st[1])+'<button class="noprint" data-gdel="'+esc(g.id)+'">حذف</button></div></div>';
+}
+function renderReports(){
+  const rs=data.reports;
+  if(!rs.length){$('reports').innerHTML='<div class="empty">لا تقارير بعد.</div>';return}
+  $('reports').innerHTML=rs.map((r,i)=>{
+    const st=STATUS[r.account.status]||[r.account.status,'warn'];const c=r.comparison;const img=safeImg(r.account.avatar_url);
+    const goals=data.goals.filter(g=>g.account_id===r.account.id);
+    const flags=r.flags.map(f=>'<div class="notice '+(f.severity==='high'?'badd':'')+'">'+esc(f.text)+'</div>').join('');
+    return '<details class="acc"'+(rs.length===1||i===0?' open':'')+'><summary>'+(img?'<img class="avatar" alt="" referrerpolicy="no-referrer" src="'+esc(img)+'">':'<span class="avatar">T</span>')+'<b>'+esc(r.account.name)+'</b>'+pill(st[0],st[1])+'<span class="muted">'+n(r.totals.views)+' مشاهدة • تفاعل '+pc(r.totals.engagement_rate)+'</span></summary><div class="acc-body">'+flags+
+    '<h3>ملخص الأداء ('+esc(PLABEL[period])+')</h3><div class="scroll"><table><thead><tr><th>المؤشر</th><th>الفترة الحالية</th><th>السابقة</th><th>التغيّر</th></tr></thead><tbody>'+
+    [['فيديوهات منشورة',c.videos_posted],['مشاهدات الفيديوهات الجديدة',c.views_on_new_videos],['إعجابات الفيديوهات الجديدة',c.likes_on_new_videos],['تعليقات الفيديوهات الجديدة',c.comments_on_new_videos],['مشاركات الفيديوهات الجديدة',c.shares_on_new_videos],['تفاعل الفيديوهات الجديدة %',c.engagement_rate_new_videos],['مشاهدات مكتسبة (كل الفيديوهات)',c.views_gained_all_videos]].map(x=>'<tr><td>'+x[0]+'</td><td class="n">'+n(x[1].current)+'</td><td class="n">'+n(x[1].previous)+'</td><td class="n">'+delta(x[1])+'</td></tr>').join('')+'</tbody></table></div>'+
+    '<div class="hint">'+esc(c.note)+(r.growth.note?' • '+esc(r.growth.note):'')+'</div>'+
+    '<div class="kpis"><div class="kpi"><b>'+n(r.profile.followers)+'</b><span>المتابعون'+(r.profile.followers_unavailable?' (غير متاح)':'')+'</span></div><div class="kpi"><b>'+n(r.totals.tracked_videos)+'</b><span>فيديوهات محللة</span></div><div class="kpi"><b>'+(r.activity.videos_per_week==null?'—':r.activity.videos_per_week)+'</b><span>فيديو/أسبوع (30 يوماً)</span></div><div class="kpi"><b>'+n(r.totals.avg_views)+'</b><span>متوسط مشاهدات الفيديو</span></div><div class="kpi"><b>'+(r.activity.last_post_days_ago==null?'—':r.activity.last_post_days_ago)+'</b><span>أيام منذ آخر فيديو</span></div></div>'+
+    '<div class="grid2"><div><h3>نقاط القوة</h3>'+list(r.insights.strengths)+'<h3>نقاط الضعف</h3>'+list(r.insights.weaknesses)+'</div><div><h3>فرص التحسين</h3>'+list(r.insights.opportunities)+'<h3>توصيات الأسبوع القادم</h3>'+list(r.insights.next_week)+'</div></div>'+
+    '<h3>أفضل '+r.videos.top.length+' فيديوهات</h3>'+vidTable(r.videos.top)+'<h3>أضعف '+r.videos.bottom.length+' فيديوهات</h3>'+vidTable(r.videos.bottom)+(r.videos.note?'<div class="hint">'+esc(r.videos.note)+'</div>':'')+
+    '<h3>أي محتوى ينجح أكثر؟</h3><div class="hint">'+esc(r.content.note)+'</div><div class="grid2"><div><b>حسب مدة الفيديو</b>'+groupTable(r.content.by_duration)+'</div><div><b>حسب وقت النشر (بتوقيت بغداد)</b>'+groupTable(r.content.by_time_band)+'</div><div><b>حسب يوم النشر</b>'+groupTable(r.content.by_weekday)+'</div><div><b>حسب الوسوم (مرتين فأكثر)</b>'+groupTable(r.content.by_hashtag)+'</div></div>'+
+    '<h3>الجمهور والتعليقات</h3><div class="notice">'+esc(r.audience.note)+'</div><div class="hint">'+esc(r.audience.alternative)+'</div>'+(r.audience.most_discussed_videos.length?'<div class="scroll"><table><thead><tr><th>الفيديوهات الأكثر إثارة للتعليقات</th><th>تعليقات</th><th>مشاهدات</th><th>نسبة التعليق</th></tr></thead><tbody>'+r.audience.most_discussed_videos.map(v=>'<tr><td style="white-space:normal">'+esc((v.title||v.video_id).slice(0,80))+'</td><td class="n">'+n(v.comments)+'</td><td class="n">'+n(v.views)+'</td><td class="n">'+v.comment_rate+'%</td></tr>').join('')+'</tbody></table></div>':'')+
+    '<h3>أهداف هذا الحساب</h3>'+(goals.length?goals.map(goalBar).join(''):'<div class="hint">لا أهداف بعد. أضف هدفاً من قسم الأهداف.</div>')+
+    '</div></details>';
+  }).join('');
+}
+function renderGoals(){
+  const rs=data.reports;
+  $('g-account').innerHTML=rs.map(r=>'<option value="'+esc(r.account.id)+'">'+esc(r.account.name)+'</option>').join('');
+  $('g-metric').innerHTML=Object.keys(goalMetrics).map(k=>'<option value="'+esc(k)+'">'+esc(goalMetrics[k])+'</option>').join('');
+  $('g-cur-wrap').hidden=$('g-metric').value!=='manual';
+  const nameOf=id=>{const r=rs.find(x=>x.account.id===id);return r?r.account.name:''};
+  $('goals').innerHTML=data.goals.length?data.goals.map(g=>'<div class="hint" style="margin-top:6px">'+esc(nameOf(g.account_id))+'</div>'+goalBar(g)+(g.metric==='manual'?'<div class="row noprint" style="padding-bottom:6px"><input type="number" step="any" placeholder="القيمة الحالية" data-gcur="'+esc(g.id)+'" style="width:130px"><button data-gsave="'+esc(g.id)+'">تحديث القيمة</button></div>':'')).join(''):'<div class="empty">لا أهداف بعد.</div>';
+}
+async function load(){
+  $('meta').textContent='جاري التحميل…';
+  try{
+    const [a,g]=await Promise.all([api('/v1/tiktok/analytics?period='+period),api('/v1/tiktok/goals')]);
+    data=a;goalMetrics=g.metrics||{};
+    $('meta').textContent='الفترة: '+PLABEL[period]+' • أُنشئ التقرير '+when(a.generated_at);
+    renderLimits();renderOverview();renderCompare();renderReports();renderGoals();
+  }catch(e){$('meta').textContent='';$('overview').innerHTML='<div class="notice badd">'+esc(e.message)+'</div>'}
+}
+function download(name,type,text){const b=new Blob([text],{type});const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+const csvCell=v=>{let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+function toCsv(){
+  const rank={};data.comparison.ranking.forEach(r=>rank[r.id]=r);
+  const head=['الحساب','المعرف','الحالة','المتابعون','المشاهدات','الإعجابات','التعليقات','المشاركات','معدل التفاعل %','فيديوهات الفترة','فيديوهات الفترة السابقة','مشاهدات جديدة','مشاهدات جديدة سابقة','تغير المشاهدات %','نمو المشاهدات','نمو المتابعين','فيديو/أسبوع','آخر مزامنة','النقاط','الترتيب'];
+  const rows=data.reports.map(r=>{const c=r.comparison,k=rank[r.account.id]||{};return [r.account.name,r.account.username,r.account.status,r.profile.followers,r.totals.views,r.totals.likes,r.totals.comments,r.totals.shares,r.totals.engagement_rate,c.videos_posted.current,c.videos_posted.previous,c.views_on_new_videos.current,c.views_on_new_videos.previous,c.views_on_new_videos.delta_pct,r.growth.views,r.growth.followers,r.activity.videos_per_week,r.account.last_synced_at,k.score,k.rank]});
+  return '﻿'+[head,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');
+}
+$('periods').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(!b)return;period=b.dataset.p;document.querySelectorAll('#periods button').forEach(x=>x.classList.toggle('on',x===b));load()});
+$('btn-csv').addEventListener('click',()=>{if(data)download('tredo-tiktok-'+period+'-'+new Date().toISOString().slice(0,10)+'.csv','text/csv;charset=utf-8',toCsv())});
+$('btn-json').addEventListener('click',()=>{if(data)download('tredo-tiktok-'+period+'-'+new Date().toISOString().slice(0,10)+'.json','application/json',JSON.stringify(data,null,2))});
+$('btn-print').addEventListener('click',()=>{document.querySelectorAll('details.acc').forEach(d=>d.open=true);window.print()});
+$('btn-sync').addEventListener('click',async()=>{
+  const b=$('btn-sync');b.disabled=true;say('جاري المزامنة…');
+  try{const r=await api('/v1/tiktok/sync-all',true);const ok=r.results.filter(x=>x.ok).length;const bad=r.results.filter(x=>!x.ok);
+    say('تمت مزامنة '+ok+' من '+r.results.length+' حساب.'+(bad.length?' فشل: '+bad.map(x=>x.error).join(' | '):''),bad.length?'':'okk');await load()}
+  catch(e){say(e.message,'badd')}finally{b.disabled=false}
+});
+$('g-metric').addEventListener('change',()=>{$('g-cur-wrap').hidden=$('g-metric').value!=='manual'});
+$('goal-form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  try{await api('/v1/tiktok/goals',true,{account_id:$('g-account').value,metric:$('g-metric').value,period:$('g-period').value,target:Number($('g-target').value),label:$('g-label').value.trim(),current_value:$('g-current').value===''?undefined:Number($('g-current').value)});
+    $('g-target').value='';$('g-label').value='';say('تمت إضافة الهدف.','okk');await load()}catch(err){say(err.message,'badd')}
+});
+document.addEventListener('click',async e=>{
+  const del=e.target.closest('[data-gdel]');const sv=e.target.closest('[data-gsave]');
+  try{
+    if(del){if(!confirm('حذف هذا الهدف؟'))return;await api('/v1/tiktok/goals/'+encodeURIComponent(del.dataset.gdel)+'/delete',true);await load()}
+    if(sv){const inp=document.querySelector('[data-gcur="'+CSS.escape(sv.dataset.gsave)+'"]');if(!inp||inp.value==='')return;await api('/v1/tiktok/goals/'+encodeURIComponent(sv.dataset.gsave)+'/update',true,{current_value:Number(inp.value)});await load()}
+  }catch(err){say(err.message,'badd')}
+});
+load();
+})();
+</script>
+<script>(function(){if(window.parent===window)return;let last=0;function send(){const h=Math.ceil(document.documentElement.scrollHeight);if(Math.abs(h-last)<2)return;last=h;window.parent.postMessage({type:'tredo-frame-height',height:h},location.origin)}if('ResizeObserver' in window)new ResizeObserver(send).observe(document.body);window.addEventListener('load',send);send()})();</script>
+</body></html>

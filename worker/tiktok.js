@@ -15,6 +15,8 @@
 //    GET  /v1/tiktok/status | /accounts | /invites | /accounts/:id/videos
 //    POST /v1/tiktok/invites | /invites/:id/revoke | /accounts/:id/{sync,disconnect,remove}
 
+import { buildAccountReport, compareAccounts, goalProgress, aiContext, PERIODS, GOAL_METRICS } from "./tiktok-analytics.js";
+
 const TOKEN_URL = "https://open.tiktokapis.com/v2/oauth/token/";
 const REVOKE_URL = "https://open.tiktokapis.com/v2/oauth/revoke/";
 const AUTHORIZE_URL = "https://www.tiktok.com/v2/auth/authorize/";
@@ -145,15 +147,24 @@ async function fetchUserInfo(accessToken, scopeList) {
   }
   return body?.data?.user || null;
 }
-async function fetchVideos(accessToken) {
+async function fetchVideos(accessToken, maxPages = 5) {
   const fields = "id,title,video_description,duration,cover_image_url,share_url,view_count,like_count,comment_count,share_count,create_time";
-  const { res, body } = await tiktokFetch(VIDEO_LIST_URL + "?fields=" + fields, {
-    method: "POST", headers: { Authorization: "Bearer " + accessToken, "content-type": "application/json" }, body: JSON.stringify({ max_count: 20 })
-  });
-  if (!res.ok || (body?.error?.code && body.error.code !== "ok")) {
-    const err = new Error(body?.error?.message || "Video list request failed."); err.code = body?.error?.code || "video_list_failed"; throw err;
+  const out = [];
+  let cursor = null;
+  for (let page = 0; page < maxPages; page++) {
+    const { res, body } = await tiktokFetch(VIDEO_LIST_URL + "?fields=" + fields, {
+      method: "POST", headers: { Authorization: "Bearer " + accessToken, "content-type": "application/json" },
+      body: JSON.stringify(cursor ? { max_count: 20, cursor } : { max_count: 20 })
+    });
+    if (!res.ok || (body?.error?.code && body.error.code !== "ok")) {
+      if (page > 0) break; // keep what we already have
+      const err = new Error(body?.error?.message || "Video list request failed."); err.code = body?.error?.code || "video_list_failed"; throw err;
+    }
+    out.push(...(body?.data?.videos || []));
+    if (!body?.data?.has_more || !body?.data?.cursor) break;
+    cursor = body.data.cursor;
   }
-  return body?.data?.videos || [];
+  return out;
 }
 
 const isoIn = seconds => new Date(Date.now() + Math.max(0, Number(seconds) || 0) * 1000).toISOString();
@@ -310,13 +321,68 @@ async function syncAccount(env, cfg, owner, accountId) {
           .bind(account.id, String(v.id), String(v.title || "").slice(0, 300), String(v.video_description || "").slice(0, 2200), String(v.cover_image_url || "").slice(0, 1000), String(v.share_url || "").slice(0, 500), intOrNull(v.duration), intOrNull(v.view_count), intOrNull(v.like_count), intOrNull(v.comment_count), intOrNull(v.share_count), intOrNull(v.create_time)).run();
       }
       result.videos = videos.length;
+      await writeSnapshots(env, account.id);
     } catch (e) { result.warnings.push("videos:" + (e.code || "error")); }
   } else {
     result.warnings.push("video.list scope not granted");
+    await writeSnapshots(env, account.id);
   }
   const lastError = result.warnings.length && !result.profile && !result.videos ? result.warnings.join(",").slice(0, 200) : "";
   await env.TREDO_DB.prepare("UPDATE tiktok_accounts SET status = 'connected', last_synced_at = CURRENT_TIMESTAMP, last_error = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(lastError, account.id).run();
   return { status: 200, result };
+}
+
+
+// ---------- analytics snapshots (one row per account/video per day, latest sync of the day wins) ----------
+async function writeSnapshots(env, accountId) {
+  const db = env.TREDO_DB;
+  const today = new Date().toISOString().slice(0, 10);
+  const acc = await db.prepare("SELECT follower_count, following_count, likes_count, video_count FROM tiktok_accounts WHERE id = ?").bind(accountId).first();
+  const t = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(view_count),0) AS views, COALESCE(SUM(like_count),0) AS likes, COALESCE(SUM(comment_count),0) AS comments, COALESCE(SUM(share_count),0) AS shares FROM tiktok_videos WHERE account_id = ?").bind(accountId).first();
+  await db.prepare("INSERT INTO tiktok_account_snapshots (account_id, captured_day, captured_at, follower_count, following_count, likes_count, video_count, total_views, total_likes, total_comments, total_shares, videos_tracked) VALUES (?, ?, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT(account_id, captured_day) DO UPDATE SET captured_at=CURRENT_TIMESTAMP, follower_count=excluded.follower_count, following_count=excluded.following_count, likes_count=excluded.likes_count, video_count=excluded.video_count, total_views=excluded.total_views, total_likes=excluded.total_likes, total_comments=excluded.total_comments, total_shares=excluded.total_shares, videos_tracked=excluded.videos_tracked")
+    .bind(accountId, today, acc?.follower_count ?? null, acc?.following_count ?? null, acc?.likes_count ?? null, acc?.video_count ?? null, t?.views ?? 0, t?.likes ?? 0, t?.comments ?? 0, t?.shares ?? 0, t?.n ?? 0).run();
+  await db.prepare("INSERT INTO tiktok_video_snapshots (account_id, video_id, captured_day, view_count, like_count, comment_count, share_count) SELECT account_id, video_id, ?, view_count, like_count, comment_count, share_count FROM tiktok_videos WHERE account_id = ? " +
+    "ON CONFLICT(account_id, video_id, captured_day) DO UPDATE SET view_count=excluded.view_count, like_count=excluded.like_count, comment_count=excluded.comment_count, share_count=excluded.share_count").bind(today, accountId).run();
+}
+
+/** Used by the scheduled (cron) handler: sync every connected account of every owner. Never throws. */
+export async function syncAllConnected(env) {
+  const cfg = tiktokConfig(env);
+  if (!cfg.ready || !env.TREDO_DB) return { skipped: true, synced: 0, failed: 0 };
+  const rows = await env.TREDO_DB.prepare("SELECT id, owner_email FROM tiktok_accounts WHERE status = 'connected' LIMIT 100").all();
+  let synced = 0, failed = 0;
+  for (const a of rows.results || []) {
+    try { const out = await syncAccount(env, cfg, a.owner_email, a.id); if (out.error) failed++; else synced++; } catch { failed++; }
+  }
+  return { skipped: false, synced, failed };
+}
+
+async function loadAnalyticsData(db, email, accountId) {
+  const accounts = (await db.prepare("SELECT " + PUBLIC_COLUMNS + " FROM tiktok_accounts WHERE owner_email = ?" + (accountId ? " AND id = ?" : "") + " ORDER BY created_at ASC").bind(...(accountId ? [email, accountId] : [email])).all()).results || [];
+  const out = [];
+  const since = new Date(Date.now() - 120 * 86400000).toISOString().slice(0, 10);
+  for (const a of accounts) {
+    const videos = (await db.prepare("SELECT video_id, title, description, cover_image_url, share_url, duration, view_count, like_count, comment_count, share_count, created_time FROM tiktok_videos WHERE account_id = ? ORDER BY created_time DESC LIMIT 200").bind(a.id).all()).results || [];
+    const snapshots = (await db.prepare("SELECT captured_day, follower_count, following_count, likes_count, video_count, total_views, total_likes, total_comments, total_shares, videos_tracked FROM tiktok_account_snapshots WHERE account_id = ? AND captured_day >= ? ORDER BY captured_day ASC").bind(a.id, since).all()).results || [];
+    out.push({ account: a, videos, snapshots });
+  }
+  return out;
+}
+async function buildOverview(db, email, period, now = new Date()) {
+  const data = await loadAnalyticsData(db, email);
+  const reports = data.map(d => buildAccountReport({ account: d.account, videos: d.videos, snapshots: d.snapshots, period, now }));
+  const goalsRows = (await db.prepare("SELECT id, account_id, metric, label, period, target, current_value, active FROM tiktok_goals WHERE owner_email = ? AND active = 1 ORDER BY created_at ASC").bind(email).all()).results || [];
+  const goals = goalsRows.map(g => {
+    const d = data.find(x => x.account.id === g.account_id);
+    if (!d) return null;
+    const r = reports.find(x => x.account.id === g.account_id);
+    return goalProgress(g, r, d.snapshots, d.videos, now);
+  }).filter(Boolean);
+  return { ok: true, period, generated_at: now.toISOString(), reports, comparison: compareAccounts(reports), goals, notes: [
+    "كل الأرقام من TikTok Display API الرسمي عبر الحسابات المرتبطة. لا توجد أرقام افتراضية.",
+    "نصوص التعليقات وديموغرافيا الجمهور غير متاحة عبر الـ API، لذلك لا يتم تحليلها."
+  ] };
 }
 
 export async function handleTikTok(request, env, ctx, cors) {
@@ -381,6 +447,61 @@ export async function handleTikTok(request, env, ctx, cors) {
     const r = await db.prepare("UPDATE tiktok_invites SET revoked_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_email = ? AND used_at IS NULL AND revoked_at IS NULL").bind(inviteRevoke[1], email).run();
     if (!r.meta?.changes) return reply({ error: { message: "Invite not found or already used." } }, 404);
     return reply({ ok: true, id: inviteRevoke[1], revoked: true });
+  }
+
+  // ---------- analytics ----------
+  const period = PERIODS.includes(url.searchParams.get("period")) ? url.searchParams.get("period") : "weekly";
+  if (path === "/v1/tiktok/analytics" && request.method === "GET") return reply(await buildOverview(db, email, period));
+  if (path === "/v1/tiktok/ai-context" && request.method === "GET") {
+    const overview = await buildOverview(db, email, period);
+    return reply({ ok: true, period, accounts: overview.reports.length, text: overview.reports.length ? aiContext(overview, overview.goals).slice(0, 9000) : "لا توجد حسابات TikTok مرتبطة بعد، لذلك لا توجد بيانات TikTok لتحليلها." });
+  }
+  const reportMatch = path.match(/^\/v1\/tiktok\/accounts\/([^/]+)\/report$/);
+  if (reportMatch && request.method === "GET") {
+    const [d] = await loadAnalyticsData(db, email, reportMatch[1]);
+    if (!d) return reply({ error: { message: "Account not found." } }, 404);
+    return reply({ ok: true, report: buildAccountReport({ account: d.account, videos: d.videos, snapshots: d.snapshots, period }) });
+  }
+  if (path === "/v1/tiktok/sync-all" && request.method === "POST") {
+    if (!cfg.ready) return reply({ error: { message: "TikTok is not configured on the server yet.", missing: cfg.missing } }, 503);
+    const rows = (await db.prepare("SELECT id FROM tiktok_accounts WHERE owner_email = ? AND status = 'connected'").bind(email).all()).results || [];
+    const results = [];
+    for (const a of rows) {
+      const out = await syncAccount(env, cfg, email, a.id);
+      results.push({ id: a.id, ok: !out.error, error: out.error || null, videos: out.result?.videos ?? 0, warnings: out.result?.warnings || [] });
+    }
+    return reply({ ok: true, results });
+  }
+  if (path === "/v1/tiktok/goals" && request.method === "GET") {
+    const result = await db.prepare("SELECT id, account_id, metric, label, period, target, current_value, active, created_at FROM tiktok_goals WHERE owner_email = ? AND active = 1 ORDER BY created_at ASC").bind(email).all();
+    return reply({ ok: true, goals: result.results || [], metrics: GOAL_METRICS });
+  }
+  if (path === "/v1/tiktok/goals" && request.method === "POST") {
+    let body; try { body = await request.json(); } catch { body = {}; }
+    const metric = String(body?.metric || "");
+    const target = Number(body?.target);
+    if (!GOAL_METRICS[metric]) return reply({ error: { message: "Unknown goal metric." } }, 400);
+    if (!Number.isFinite(target) || target <= 0 || target > 1e12) return reply({ error: { message: "Target must be a positive number." } }, 400);
+    const account = await db.prepare("SELECT id FROM tiktok_accounts WHERE id = ? AND owner_email = ?").bind(String(body?.account_id || ""), email).first();
+    if (!account) return reply({ error: { message: "Account not found." } }, 404);
+    const goalPeriod = body?.period === "monthly" ? "monthly" : "weekly";
+    const id = crypto.randomUUID();
+    await db.prepare("INSERT INTO tiktok_goals (id, owner_email, account_id, metric, label, period, target, current_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, email, account.id, metric, String(body?.label || "").slice(0, 120), goalPeriod, target, metric === "manual" && Number.isFinite(Number(body?.current_value)) ? Number(body.current_value) : null).run();
+    return reply({ ok: true, id }, 201);
+  }
+  const goalAction = path.match(/^\/v1\/tiktok\/goals\/([^/]+)\/(update|delete)$/);
+  if (goalAction && request.method === "POST") {
+    const goal = await db.prepare("SELECT id, metric FROM tiktok_goals WHERE id = ? AND owner_email = ?").bind(goalAction[1], email).first();
+    if (!goal) return reply({ error: { message: "Goal not found." } }, 404);
+    if (goalAction[2] === "delete") { await db.prepare("UPDATE tiktok_goals SET active = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(goal.id).run(); return reply({ ok: true, id: goal.id, deleted: true }); }
+    let body; try { body = await request.json(); } catch { body = {}; }
+    const target = body?.target === undefined ? null : Number(body.target);
+    if (target !== null && (!Number.isFinite(target) || target <= 0)) return reply({ error: { message: "Target must be a positive number." } }, 400);
+    const cv = body?.current_value === undefined ? null : Number(body.current_value);
+    await db.prepare("UPDATE tiktok_goals SET target = COALESCE(?, target), current_value = CASE WHEN ? = 1 AND metric = 'manual' THEN ? ELSE current_value END, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+      .bind(target, cv !== null && Number.isFinite(cv) ? 1 : 0, cv, goal.id).run();
+    return reply({ ok: true, id: goal.id });
   }
 
   const videosMatch = path.match(/^\/v1\/tiktok\/accounts\/([^/]+)\/videos$/);

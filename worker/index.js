@@ -1,4 +1,4 @@
-import { handleTikTok } from "./tiktok.js";
+import { handleTikTok, syncAllConnected } from "./tiktok.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 
@@ -45,6 +45,8 @@ function safeError(message, status = 400) {
 export default {
   async scheduled(controller, env, ctx) {
     if (!env.TREDO_DB) return;
+    // Daily/regular TikTok sync + analytics snapshots (only runs when a Cron Trigger is configured on the Worker).
+    ctx.waitUntil(syncAllConnected(env).catch(() => null));
     const now = new Date().toISOString();
     const due = await env.TREDO_DB.prepare(
       "SELECT id, owner_email FROM posts WHERE status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= ? LIMIT 100"

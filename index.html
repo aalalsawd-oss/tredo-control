@@ -314,6 +314,7 @@ button:disabled{filter:saturate(.55)}
     <button role="tab" data-tab="content" aria-selected="false">استوديو المحتوى</button>
     <button role="tab" data-tab="social" aria-selected="false">التواصل والتحليلات</button>
     <button role="tab" data-tab="tiktok" aria-selected="false">ربط TikTok</button>
+    <button role="tab" data-tab="tiktokstats" aria-selected="false">تحليل TikTok</button>
   </nav>
 </div></header>
 
@@ -516,6 +517,15 @@ button:disabled{filter:saturate(.55)}
   <p class="sub">ربط رسمي عبر تسجيل الدخول من TikTok. كل صاحب حساب (المنظمة أو المروّج) يربط حسابه بنفسه ويوافق على الصلاحيات.</p>
   <div class="box" style="padding:0;overflow:hidden">
     <iframe src="tiktok-accounts.html" title="ربط حسابات TikTok" loading="lazy" data-autoheight style="display:block;width:100%;height:1400px;min-height:600px;border:0;background:#0b1220"></iframe>
+  </div>
+</section>
+
+<!-- TIKTOK ANALYTICS -->
+<section data-view="tiktokstats" hidden>
+  <h2>تحليل حسابات TikTok</h2>
+  <p class="sub">لوحة تحليل فعلية لكل الحسابات المرتبطة: الأداء، الفيديوهات، المقارنة، الأهداف والتقارير. البيانات محفوظة على الخادم ومشتركة بين أجهزتك.</p>
+  <div class="box" style="padding:0;overflow:hidden">
+    <iframe src="tiktok-analytics.html" title="تحليل حسابات TikTok" loading="lazy" data-autoheight style="display:block;width:100%;height:1600px;min-height:600px;border:0;background:#0b1220"></iframe>
   </div>
 </section>
 
@@ -902,11 +912,16 @@ $('gptChatSend').addEventListener('click',async()=>{
   gptChat.push({role:'user',content:input});gptChat=gptChat.slice(-20);renderGptChat();$('gptChatInput').value='';
   try{
     const contextData=gptDashboardContext();
+    let tiktokText='';
+    try{const tr=await fetch(K.get('gateway').replace(/\/+$/,'')+'/v1/tiktok/ai-context?period=weekly',{credentials:'include'});if(tr.ok){const tj=await tr.json();tiktokText=String(tj.text||'');}}catch(e){}
     const history=gptChat.slice(-12).map(m=>({role:m.role==='assistant'?'assistant':'user',content:m.content}));
+    const convo=history.map(m=>(m.role==='user'?'المستخدم: ':'المساعد: ')+m.content).join('\n');
+    tiktokText=tiktokText.slice(0,6500);
+    const ctxBudget=Math.max(1500,17000-convo.length-tiktokText.length-400);
     const requestBody={
       model:'gpt-4.1',
-      instructions:'أنت مساعد تحليلي داخل غرفة تحكم TREDO. أجب بالعربية العراقية الواضحة وبشكل عملي. اعتمد على بيانات اللوحة المرفقة فقط عند الحديث عن أرقام أو عملاء؛ إذا كانت البيانات ناقصة فاذكر ذلك ولا تخترع أرقاماً. قدّم اقتراحات ولا تنفذ أي إجراء خارجي أو تتواصل مع العملاء.',
-      input:'بيانات غرفة التحكم الحالية (ملخص):\n'+contextData+'\n\nالمحادثة:\n'+history.map(m=>(m.role==='user'?'المستخدم: ':'المساعد: ')+m.content).join('\n')
+      instructions:'أنت مساعد تحليلي داخل غرفة تحكم TREDO. أجب بالعربية العراقية الواضحة وبشكل عملي. اعتمد على بيانات اللوحة المرفقة فقط عند الحديث عن أرقام أو عملاء؛ إذا كانت البيانات ناقصة فاذكر ذلك ولا تخترع أرقاماً. عند الأسئلة عن حسابات TikTok (أفضل حساب، سبب تراجع المشاهدات، نوع المحتوى الأنجح، المروّج المحتاج لتحسين، خطة الأسبوع القادم) اعتمد حصراً على قسم «بيانات TikTok الفعلية»، واذكر أن نصوص التعليقات غير متاحة عبر TikTok API ولا تدّعِ تحليلها. قدّم اقتراحات ولا تنفذ أي إجراء خارجي أو تتواصل مع العملاء.',
+      input:'بيانات غرفة التحكم الحالية (ملخص):\n'+contextData.slice(0,ctxBudget)+'\n\n'+(tiktokText?'بيانات TikTok الفعلية من قاعدة البيانات:\n'+tiktokText:'بيانات TikTok: غير متاحة حالياً (الخادم لم يرجع بيانات).')+'\n\nالمحادثة:\n'+history.map(m=>(m.role==='user'?'المستخدم: ':'المساعد: ')+m.content).join('\n')
     };
     const response=await gatewayRequest('/v1/responses',requestBody);
     const data=await response.json();const answer=extractOpenAIText(data)||data.error?.message||'ما وصل رد نصي من OpenAI.';

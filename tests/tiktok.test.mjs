@@ -15,6 +15,7 @@ function makeDb() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("CREATE TABLE activity_log (id TEXT PRIMARY KEY, owner_email TEXT, entity_type TEXT, entity_id TEXT, action TEXT, details_json TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
   sqlite.exec(readFileSync(new URL("../worker/migrations/0004_tiktok_oauth.sql", import.meta.url), "utf8"));
+  sqlite.exec(readFileSync(new URL("../worker/migrations/0005_tiktok_analytics.sql", import.meta.url), "utf8"));
   const db = {
     sqlite,
     prepare(sql) {
