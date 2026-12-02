@@ -797,7 +797,7 @@ function createWorkspaceDb(localDb){
     if(c==='metrics'){const j=await request('/v1/studio/metrics');cache.metrics=(j.metrics||[]).map(mapMetric);}
     if(c==='settings'){const j=await request('/v1/studio/settings');Object.assign(settings,j.settings||{});}
     if(c==='runs'){const j=await request('/v1/studio/runs');cache.runs=(j.runs||[]).map(x=>({id:x.id,agent:x.agent_id,task:x.task,output:x.output,status:x.status,createdAt:Date.parse(x.created_at||'')||Date.now()}));}
-    if(c==='uploads'){const j=await request('/v1/studio/uploads');cache.uploads=(j.uploads||[]).map(x=>({id:x.id,name:x.file_name,ctype:x.content_type,note:x.note,status:x.status,createdAt:Date.parse(x.created_at||'')||Date.now()}));}
+    if(c==='uploads'){const j=await request('/v1/studio/uploads');cache.uploads=(j.uploads||[]).map(x=>({id:x.id,name:x.file_name,ctype:x.content_type,note:x.note,status:x.status,createdAt:Date.parse(x.created_at||'')||Date.now()}));for(const u of cache.uploads){const local=await localDb.doc('uploads/'+u.id).get();if(local.exists)Object.assign(u,local.data());}}
     notify();
   }
   const cache={leads:[],metrics:[],runs:[],uploads:[]};
@@ -809,7 +809,7 @@ function createWorkspaceDb(localDb){
       add:async v=>{const id=v.id||crypto.randomUUID();
         if(c==='leads')await request('/v1/studio/leads','POST',{id,name:v.name,channel:v.ch,product:v.product,question:v.q,status:v.status});
         else if(c==='runs')await request('/v1/studio/runs','POST',{id,agent_id:v.agent,task:v.task,output:v.output,status:'completed'});
-        else if(c==='uploads')await request('/v1/studio/uploads','POST',{id,file_name:v.name,content_type:v.ctype,note:v.note,status:v.status});
+        else if(c==='uploads'){await localDb.doc('uploads/'+id).set(v);await request('/v1/studio/uploads','POST',{id,file_name:v.name,content_type:v.ctype,note:v.note,status:v.status});}
         else throw{message:'الإضافة غير مدعومة لهذا القسم.'};
         await refresh(c);return doc(c+'/'+id);}
     };
@@ -826,14 +826,16 @@ function createWorkspaceDb(localDb){
     };
   }
   async function migrateLegacy(data){
-    const leads=Object.entries(data.leads||{}), metrics=Object.entries(data.metrics||{}), settings=data.settings||{};
-    let copied={leads:0,metrics:0,settings:0};
+    const leads=Object.entries(data.leads||{}), metrics=Object.entries(data.metrics||{}), runs=Object.entries(data.runs||{}), uploads=Object.entries(data.uploads||{}), settings=data.settings||{};
+    let copied={leads:0,metrics:0,runs:0,uploads:0,settings:0};
     for(const [id,l] of leads){await request('/v1/studio/leads','POST',{id,name:l.name||'—',channel:l.ch||'',product:l.product||'غير محدد',question:l.q||'',status:l.status||'جديد'});copied.leads++;}
     for(const [,m] of metrics){if(!/^\d{4}-\d{2}-\d{2}$/.test(m.week||''))continue;await request('/v1/studio/metrics','POST',{week:m.week,views:m.views,visits:m.visits,likes:m.likes,comments:m.comments,shares:m.shares,followers:m.followers,telegram_joins:m.tg});copied.metrics++;}
+    for(const [id,r] of runs){if(!r.agent||!r.output)continue;await request('/v1/studio/runs','POST',{id,agent_id:r.agent,task:r.task||'',output:String(r.output).slice(0,20000),status:'completed'});copied.runs++;}
+    for(const [id,u] of uploads){if(!u.name)continue;await localDb.doc('uploads/'+id).set(u);await request('/v1/studio/uploads','POST',{id,file_name:u.name,content_type:u.ctype||'',note:u.note||'',status:u.status||'جديد'});copied.uploads++;}
     const brand=settings.brand&&settings.brand.text, lessons=settings.lessons&&settings.lessons.text;
     const payload={};if(typeof brand==='string')payload.brand=brand;if(typeof lessons==='string')payload.lessons=lessons;
     if(Object.keys(payload).length){await request('/v1/studio/settings','POST',payload);copied.settings=Object.keys(payload).length;}
-    await refresh('leads');await refresh('metrics');await refresh('settings');return copied;
+    await refresh('leads');await refresh('metrics');await refresh('settings');await refresh('runs');await refresh('uploads');return copied;
   }
   return{collection:c=>['leads','metrics','runs','uploads'].includes(c)?query(c):localDb.collection(c),doc:p=>p.startsWith('settings/')?doc(p):localDb.doc(p),migrateLegacy};
 }
