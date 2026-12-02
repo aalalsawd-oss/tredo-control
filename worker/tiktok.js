@@ -90,8 +90,8 @@ export function tiktokConfig(env) {
     ...(!encKeyOk ? ["TIKTOK_TOKEN_ENC_KEY"] : [])
   ];
   return {
-    clientKey: env.TIKTOK_CLIENT_KEY || "", clientSecret: env.TIKTOK_CLIENT_SECRET || "",
-    redirectUri: env.TIKTOK_REDIRECT_URI || "", scopes, missing, ready: missing.length === 0
+    clientKey: String(env.TIKTOK_CLIENT_KEY || "").trim(), clientSecret: String(env.TIKTOK_CLIENT_SECRET || "").trim(),
+    redirectUri: String(env.TIKTOK_REDIRECT_URI || "").trim(), scopes, missing, ready: missing.length === 0
   };
 }
 
