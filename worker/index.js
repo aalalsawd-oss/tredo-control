@@ -168,7 +168,7 @@ export default {
       }
       if (studioUrl.pathname === "/v1/studio/settings" && request.method === "POST") {
         let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
-        const allowed = ["brand", "lessons", "ai_model"];
+        const allowed = ["brand", "lessons", "ai_model", "approval_queue"];
         const entries = Object.entries(body || {}).filter(([key, value]) => allowed.includes(key) && typeof value === "string");
         if (!entries.length) return withCors(safeError("No supported settings supplied.", 400), cors);
         for (const [key, value] of entries) {
