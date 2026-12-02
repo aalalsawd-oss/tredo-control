@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import worker from "../worker/index.js";
-import { b64urlEncode, encryptToken } from "../worker/tiktok.js";
+import { b64urlEncode, encryptToken, syncAllConnected } from "../worker/tiktok.js";
 import { buildAccountReport, compareAccounts, goalProgress, engagementRate, rankVideos, analyzeContent, snapshotDelta, aiContext, durationBucket, hashtagsOf } from "../worker/tiktok-analytics.js";
 
 const NOW = new Date("2026-12-02T12:00:00Z");
@@ -193,4 +193,15 @@ test("accounts with no videos: no crash, no fake winner, honest explanation", ()
   assert.equal(cmp.best_overall, null); assert.equal(cmp.most_active, null);
   assert.ok(rs[0].insights.weaknesses[0].includes("لم يُرجع TikTok أي فيديو"));
   assert.equal(rs[0].videos.top.length, 0); assert.equal(rs[0].totals.engagement_rate, null);
+});
+
+test("cron sync is throttled: recently synced accounts are skipped, stale ones are synced", async () => {
+  const db = makeDb(), e = env(db);
+  seed(db, "fresh", "o1", []); seed(db, "stale", "o2", []);
+  for (const id of ["fresh", "stale"]) db.sqlite.prepare("UPDATE tiktok_accounts SET access_token_enc = ?, refresh_token_enc = ? WHERE id = ?").run(await encryptToken(e, "act.A"), await encryptToken(e, "rft.R"), id);
+  db.sqlite.prepare("UPDATE tiktok_accounts SET last_synced_at = ? WHERE id = 'fresh'").run(new Date().toISOString());
+  db.sqlite.prepare("UPDATE tiktok_accounts SET last_synced_at = ? WHERE id = 'stale'").run(new Date(Date.now() - 13 * 3600000).toISOString());
+  const real = globalThis.fetch; let videoCalls = 0;
+  globalThis.fetch = async url => { const u = String(url); if (u.includes("/video/list/")) videoCalls++; return new Response(JSON.stringify(u.includes("/user/info/") ? { data: { user: { open_id: "x" } } } : { data: { videos: [], has_more: false } }), { status: 200, headers: { "content-type": "application/json" } }); };
+  try { const out = await syncAllConnected(e); assert.equal(out.synced, 1); assert.equal(videoCalls, 1); } finally { globalThis.fetch = real; }
 });
