@@ -853,6 +853,16 @@ const _errMsg=errMsg;errMsg=function(e){if(e&&e.status===401)return 'مفتاح 
 const GPT_CHAT_KEY='tredo-gpt-chat-v1';
 let gptChat=[];
 try{gptChat=JSON.parse(localStorage.getItem(GPT_CHAT_KEY)||'[]');if(!Array.isArray(gptChat))gptChat=[];}catch(e){gptChat=[];}
+async function loadSharedGptChat(){
+  const base=K.get('gateway').replace(/\/+$/,'');if(!base)return;
+  try{const r=await fetch(base+'/v1/studio/settings',{credentials:'include'});if(!r.ok)return;const j=await r.json();const saved=j.settings?.assistant_chat;if(!saved)return;const parsed=JSON.parse(saved);if(Array.isArray(parsed)){gptChat=parsed.slice(-20);localStorage.setItem(GPT_CHAT_KEY,JSON.stringify(gptChat));renderGptChat();}}
+  catch(e){$('gptChatNote').textContent='تعذر تحميل سجل المحادثة المشترك؛ بقي السجل المحلي.';}
+}
+async function saveSharedGptChat(){
+  const base=K.get('gateway').replace(/\/+$/,'');if(!base)return;
+  try{const r=await fetch(base+'/v1/studio/settings',{method:'POST',credentials:'include',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({assistant_chat:JSON.stringify(gptChat.slice(-20))})});if(!r.ok)throw new Error('HTTP '+r.status);}
+  catch(e){$('gptChatNote').textContent='تعذر حفظ سجل المحادثة على الخادم؛ النسخة المحلية محفوظة.';}
+}
 function renderGptChat(){
   const box=$('gptChatLog');box.replaceChildren();
   if(!gptChat.length){box.append(el('div',{cls:'empty',text:'ابدأ محادثة مع مساعد تريدو. مثال: حلّل أداء الأسبوع واقترح 3 خطوات عملية.'}));return;}
@@ -891,12 +901,12 @@ $('gptChatSend').addEventListener('click',async()=>{
     const response=await gatewayRequest('/v1/responses',requestBody);
     const data=await response.json();const answer=extractOpenAIText(data)||data.error?.message||'ما وصل رد نصي من OpenAI.';
     gptChat.push({role:'assistant',content:answer});gptChat=gptChat.slice(-20);
-    localStorage.setItem(GPT_CHAT_KEY,JSON.stringify(gptChat));$('gptChatNote').textContent='تم الرد.';
+    localStorage.setItem(GPT_CHAT_KEY,JSON.stringify(gptChat));await saveSharedGptChat();$('gptChatNote').textContent='تم الرد.';
   }catch(e){$('gptChatNote').textContent=errMsg(e);gptChat.push({role:'assistant',content:'تعذر إكمال الطلب: '+(e.message||'خطأ غير معروف')});}
-  finally{localStorage.setItem(GPT_CHAT_KEY,JSON.stringify(gptChat));renderGptChat();send.disabled=false;}
+  finally{localStorage.setItem(GPT_CHAT_KEY,JSON.stringify(gptChat));await saveSharedGptChat();renderGptChat();send.disabled=false;}
 });
-$('gptChatClear').addEventListener('click',()=>{gptChat=[];localStorage.removeItem(GPT_CHAT_KEY);$('gptChatNote').textContent='بدأنا محادثة جديدة.';renderGptChat();});
-renderGptChat();
+$('gptChatClear').addEventListener('click',()=>{gptChat=[];localStorage.removeItem(GPT_CHAT_KEY);saveSharedGptChat();$('gptChatNote').textContent='بدأنا محادثة جديدة.';renderGptChat();});
+renderGptChat();loadSharedGptChat();window.addEventListener('online',loadSharedGptChat);document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadSharedGptChat()});
 
 /* ---------- ChatGPT images ---------- */
 $('genImg').addEventListener('click',async()=>{$('genImg').disabled=true;$('runNote').textContent='يولّد الصورة…';
