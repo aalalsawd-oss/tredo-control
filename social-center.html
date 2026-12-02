@@ -35,4 +35,5 @@ main{max-width:1250px;margin:auto;padding:26px 20px 60px}.head{display:flex;just
  document.getElementById("clear-config").addEventListener("click",()=>{try{for(const key of keys){localStorage.removeItem("tredo-social-"+key);const el=document.querySelector('[data-config="'+key+'"]');if(el)el.value=""}status.textContent="تم مسح بيانات التعريف المحلية."}catch{status.textContent="تعذر مسح البيانات."}});
  load();
 })();
-</script></body></html>
+</script><script>(function(){if(window.parent===window)return;let last=0;function send(){const h=Math.ceil(document.documentElement.scrollHeight);if(Math.abs(h-last)<2)return;last=h;window.parent.postMessage({type:'tredo-frame-height',height:h},location.origin)}if('ResizeObserver' in window)new ResizeObserver(send).observe(document.body);window.addEventListener('load',send);send()})();</script>
+</body></html>
