@@ -59,8 +59,10 @@ async function sha256Hex(text) {
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
 async function encryptionKey(env) {
-  const raw = b64urlDecode(String(env.TIKTOK_TOKEN_ENC_KEY || "").trim());
-  if (raw.length !== 32) throw new Error("TIKTOK_TOKEN_ENC_KEY must be 32 random bytes (base64/base64url).");
+  const secret = String(env.TIKTOK_TOKEN_ENC_KEY || "").trim();
+  if (secret.length < 32) throw new Error("TIKTOK_TOKEN_ENC_KEY must be at least 32 random characters.");
+  // Any long random string works: the AES-256 key is its SHA-256 digest.
+  const raw = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(secret)));
   return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
 }
 export async function encryptToken(env, plaintext) {
@@ -80,8 +82,7 @@ export async function decryptToken(env, stored) {
 // ---------- config ----------
 export function tiktokConfig(env) {
   const scopes = String(env.TIKTOK_SCOPES || DEFAULT_SCOPES).split(",").map(s => s.trim()).filter(Boolean);
-  let encKeyOk = false;
-  try { encKeyOk = b64urlDecode(String(env.TIKTOK_TOKEN_ENC_KEY || "").trim()).length === 32; } catch { encKeyOk = false; }
+  const encKeyOk = String(env.TIKTOK_TOKEN_ENC_KEY || "").trim().length >= 32;
   const missing = [
     ...(!env.TIKTOK_CLIENT_KEY ? ["TIKTOK_CLIENT_KEY"] : []),
     ...(!env.TIKTOK_CLIENT_SECRET ? ["TIKTOK_CLIENT_SECRET"] : []),
@@ -89,8 +90,8 @@ export function tiktokConfig(env) {
     ...(!encKeyOk ? ["TIKTOK_TOKEN_ENC_KEY"] : [])
   ];
   return {
-    clientKey: env.TIKTOK_CLIENT_KEY || "", clientSecret: env.TIKTOK_CLIENT_SECRET || "",
-    redirectUri: env.TIKTOK_REDIRECT_URI || "", scopes, missing, ready: missing.length === 0
+    clientKey: String(env.TIKTOK_CLIENT_KEY || "").trim(), clientSecret: String(env.TIKTOK_CLIENT_SECRET || "").trim(),
+    redirectUri: String(env.TIKTOK_REDIRECT_URI || "").trim(), scopes, missing, ready: missing.length === 0
   };
 }
 
