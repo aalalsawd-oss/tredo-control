@@ -976,7 +976,7 @@ function createWorkspaceDb(localDb){
   }
   function doc(path){const [c,id]=path.split('/');
     return{id,path,get:async()=>{if(c==='settings'){await refresh('settings');const k=id==='brand'?'brand':'lessons';return snap(id,settings[k]===undefined?undefined:{text:settings[k]})}
-      await refresh(c);return snap(id,(cache[c]||[]).find(x=>x.id===id));},
+      await refresh(c==='queue'?'settings':c);return snap(id,(cache[c]||[]).find(x=>x.id===id));},
       set:async v=>{if(c==='settings'){const k=id==='brand'?'brand':'lessons';await request('/v1/studio/settings','POST',{[k]:String(v.text||'')});settings[k]=String(v.text||'');notify();return;}
         if(c==='metrics'){await request('/v1/studio/metrics','POST',{week:v.week,views:v.views,visits:v.visits,likes:v.likes,comments:v.comments,shares:v.shares,followers:v.followers,telegram_joins:v.tg});await refresh(c);return;}
         throw{message:'الحفظ غير مدعوم لهذا القسم.'};},
@@ -986,7 +986,7 @@ function createWorkspaceDb(localDb){
           await refresh('settings');return;
         }if(c==='leads'&&Object.prototype.hasOwnProperty.call(v,'status')){await request('/v1/studio/leads/'+encodeURIComponent(id)+'/status','POST',{status:v.status});await refresh(c);return;}if(c==='uploads'&&Object.prototype.hasOwnProperty.call(v,'status')){await request('/v1/studio/uploads/'+encodeURIComponent(id)+'/status','POST',{status:v.status});await refresh(c);return;}throw{message:'التعديل غير مدعوم لهذا القسم.'};},
       delete:async()=>{throw{message:'الحذف غير متاح من واجهة الخادم حالياً.'};},
-      onSnapshot:(next,fail)=>{let active=true;const fn=()=>{if(!active)return;const value=c==='settings'?(settings[id==='brand'?'brand':'lessons']!==undefined?{text:settings[id==='brand'?'brand':'lessons']}:undefined):(cache[c]||[]).find(x=>x.id===id);next(snap(id,value));};listeners.add(fn);refresh(c==='settings'?'settings':c).then(fn).catch(e=>fail&&fail(e));return()=>{active=false;listeners.delete(fn)};}
+      onSnapshot:(next,fail)=>{let active=true;const fn=()=>{if(!active)return;const value=c==='settings'?(settings[id==='brand'?'brand':'lessons']!==undefined?{text:settings[id==='brand'?'brand':'lessons']}:undefined):(cache[c]||[]).find(x=>x.id===id);next(snap(id,value));};listeners.add(fn);refresh(c==='settings'||c==='queue'?'settings':c).then(fn).catch(e=>fail&&fail(e));return()=>{active=false;listeners.delete(fn)};}
     };
   }
   async function migrateLegacy(data){
