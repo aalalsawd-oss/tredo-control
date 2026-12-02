@@ -455,7 +455,8 @@ button:disabled{filter:saturate(.55)}
   <div class="box" style="margin-top:16px">
     <h3>النسخة الاحتياطية والأجهزة الثانية</h3>
     <p class="sub">البيانات تنحفظ بهذا المتصفح. حتى تنقلها لجهاز ثاني أو تحفظها: صدّرها كملف، وبالجهاز الثاني استوردها. (الملفات المرفوعة ما تنقل.)</p>
-    <div class="row"><button class="btn" id="bExport">صدّر نسخة</button><label class="btn" style="flex-direction:row">استورد نسخة<input type="file" id="bImport" accept="application/json" hidden></label><span class="note" id="bNote"></span></div>
+    <div class="row"><button class="btn main" id="workspaceCopy">انسخ بيانات العملاء والأرقام والهوية للخادم</button><span class="note" id="workspaceCopyNote"></span></div>
+    <div class="row" style="margin-top:8px"><button class="btn" id="bExport">صدّر نسخة</button><label class="btn" style="flex-direction:row">استورد نسخة<input type="file" id="bImport" accept="application/json" hidden></label><span class="note" id="bNote"></span></div>
   </div>
 </section>
 
@@ -765,6 +766,7 @@ $('kTest').addEventListener('click',async()=>{$('kNote').textContent='يختبر
 $('bExport').addEventListener('click',()=>{const blob=new Blob([JSON.stringify({app:'tredo',v:1,at:Date.now(),data:store.exportAll()},null,1)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='tredo-backup-'+today()+'.json';document.body.append(a);a.click();a.remove();$('bNote').textContent='انصدّرت.';});
 $('bImport').addEventListener('change',async ev=>{const f=ev.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!j||j.app!=='tredo')throw 0;store.importAll(j.data);$('bNote').textContent='انستوردت.';}catch(e){$('bNote').textContent='الملف مو نسخة تريدو صالحة.'}ev.target.value='';});
+$('workspaceCopy').addEventListener('click',async()=>{$('workspaceCopy').disabled=true;$('workspaceCopyNote').textContent='ينسخ البيانات…';try{const n=await db.migrateLegacy(store.exportAll());$('workspaceCopyNote').textContent='تم نسخ '+n.leads+' عميل و'+n.metrics+' أسبوع و'+n.settings+' إعدادات. النسخة المحلية باقية بدون حذف.';}catch(e){$('workspaceCopyNote').textContent=errMsg(e)+' بيانات المتصفح لم تُحذف.';}finally{$('workspaceCopy').disabled=false;}});
 function updStatus(){$('status').textContent=K.get('gateway')?'بوابة AI · '+(K.get('model')||'claude-opus-5-5'):'اربط بوابة AI من الإعدادات';}
 
 /* ---------- first run seed ---------- */
@@ -816,7 +818,17 @@ function createWorkspaceDb(localDb){
       onSnapshot:(next,fail)=>{let active=true;const fn=()=>{if(!active)return;const value=c==='settings'?(settings[id==='brand'?'brand':'lessons']!==undefined?{text:settings[id==='brand'?'brand':'lessons']}:undefined):(cache[c]||[]).find(x=>x.id===id);next(snap(id,value));};listeners.add(fn);refresh(c==='settings'?'settings':c).then(fn).catch(e=>fail&&fail(e));return()=>{active=false;listeners.delete(fn)};}
     };
   }
-  return{collection:c=>['leads','metrics'].includes(c)?query(c):localDb.collection(c),doc:p=>p.startsWith('settings/')?doc(p):localDb.doc(p)};
+  async function migrateLegacy(data){
+    const leads=Object.entries(data.leads||{}), metrics=Object.entries(data.metrics||{}), settings=data.settings||{};
+    let copied={leads:0,metrics:0,settings:0};
+    for(const [id,l] of leads){await request('/v1/studio/leads','POST',{id,name:l.name||'—',channel:l.ch||'',product:l.product||'غير محدد',question:l.q||'',status:l.status||'جديد'});copied.leads++;}
+    for(const [,m] of metrics){if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(m.week||''))continue;await request('/v1/studio/metrics','POST',{week:m.week,views:m.views,visits:m.visits,likes:m.likes,comments:m.comments,shares:m.shares,followers:m.followers,telegram_joins:m.tg});copied.metrics++;}
+    const brand=settings.brand&&settings.brand.text, lessons=settings.lessons&&settings.lessons.text;
+    const payload={};if(typeof brand==='string')payload.brand=brand;if(typeof lessons==='string')payload.lessons=lessons;
+    if(Object.keys(payload).length){await request('/v1/studio/settings','POST',payload);copied.settings=Object.keys(payload).length;}
+    await refresh('leads');await refresh('metrics');await refresh('settings');return copied;
+  }
+  return{collection:c=>['leads','metrics'].includes(c)?query(c):localDb.collection(c),doc:p=>p.startsWith('settings/')?doc(p):localDb.doc(p),migrateLegacy};
 }
 
 /* ---------- boot ---------- */
