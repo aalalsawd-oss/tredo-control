@@ -48,3 +48,13 @@ test("unauthorized email is rejected", async () => {
     { access: { getIdentity: async () => ({ email: "intruder@example.com" }) } });
   assert.equal(res.status, 403);
 });
+
+test("CORS preflight allows PATCH and DELETE for the studio", async () => {
+  const res = await worker.fetch(new Request("https://gw.example/v1/studio/posts/p1", {
+    method: "OPTIONS",
+    headers: { Origin: "https://feature-content-studio.tredo-control-preview.pages.dev", "Access-Control-Request-Method": "PATCH" }
+  }), env(fakeDb("scheduled")), ctx);
+  const methods = res.headers.get("Access-Control-Allow-Methods") || "";
+  assert.match(methods, /PATCH/);
+  assert.match(methods, /DELETE/);
+});
