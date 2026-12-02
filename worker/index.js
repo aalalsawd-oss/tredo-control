@@ -76,6 +76,97 @@ export default {
       }
       if (!env.TREDO_DB) return withCors(safeError("TREDO database is not connected.", 503), cors);
       const db = env.TREDO_DB;
+      const owner = email.toLowerCase();
+
+      // Leads: server-side source of truth for the CRM list.
+      if (studioUrl.pathname === "/v1/studio/leads" && request.method === "GET") {
+        const result = await db.prepare("SELECT id, name, channel, product, question, status, created_at, updated_at FROM leads WHERE owner_email = ? ORDER BY created_at DESC LIMIT 1000").bind(owner).all();
+        return withCors(json({ ok: true, leads: result.results || [] }, 200, { "Cache-Control": "no-store" }), cors);
+      }
+      if (studioUrl.pathname === "/v1/studio/leads" && request.method === "POST") {
+        let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
+        const id = String(body.id || crypto.randomUUID()).slice(0, 80);
+        const name = String(body.name || "").slice(0, 120);
+        const channel = String(body.channel || "").slice(0, 80);
+        const product = String(body.product || "غير محدد").slice(0, 80);
+        const question = String(body.question || "").slice(0, 3000);
+        const status = String(body.status || "جديد").slice(0, 40);
+        if (!name && !question) return withCors(safeError("Name or question is required.", 400), cors);
+        await db.prepare("INSERT INTO leads (id, owner_email, name, channel, product, question, status) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, owner, name, channel, product, question, status).run();
+        return withCors(json({ ok: true, id }, 201), cors);
+      }
+      const leadStatus = studioUrl.pathname.match(/^\\/v1\\/studio\\/leads\\/([^/]+)\\/status$/);
+      if (leadStatus && request.method === "POST") {
+        let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
+        const status = String(body.status || "").slice(0, 40);
+        if (!status) return withCors(safeError("Status is required.", 400), cors);
+        const result = await db.prepare("UPDATE leads SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_email = ?").bind(status, leadStatus[1], owner).run();
+        if (!result.meta?.changes) return withCors(safeError("Lead not found.", 404), cors);
+        return withCors(json({ ok: true, id: leadStatus[1], status }), cors);
+      }
+
+      // Weekly performance metrics: one row per owner and week.
+      if (studioUrl.pathname === "/v1/studio/metrics" && request.method === "GET") {
+        const result = await db.prepare("SELECT week, views, visits, likes, comments, shares, followers, telegram_joins, created_at, updated_at FROM metrics WHERE owner_email = ? ORDER BY week DESC LIMIT 104").bind(owner).all();
+        return withCors(json({ ok: true, metrics: result.results || [] }, 200, { "Cache-Control": "no-store" }), cors);
+      }
+      if (studioUrl.pathname === "/v1/studio/metrics" && request.method === "POST") {
+        let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
+        const week = String(body.week || "");
+        if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(week)) return withCors(safeError("A valid week date is required.", 400), cors);
+        const n = key => Math.max(0, Math.min(2147483647, Math.floor(Number(body[key]) || 0)));
+        const id = crypto.randomUUID();
+        await db.prepare("INSERT INTO metrics (id, owner_email, week, views, visits, likes, comments, shares, followers, telegram_joins) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_email, week) DO UPDATE SET views=excluded.views, visits=excluded.visits, likes=excluded.likes, comments=excluded.comments, shares=excluded.shares, followers=excluded.followers, telegram_joins=excluded.telegram_joins, updated_at=CURRENT_TIMESTAMP").bind(id, owner, week, n("views"), n("visits"), n("likes"), n("comments"), n("shares"), n("followers"), n("telegram_joins")).run();
+        return withCors(json({ ok: true, week }), cors);
+      }
+
+      // Workspace settings are explicitly allow-listed; secrets never belong here.
+      if (studioUrl.pathname === "/v1/studio/settings" && request.method === "GET") {
+        const result = await db.prepare("SELECT setting_key, value_text, updated_at FROM workspace_settings WHERE owner_email = ?").bind(owner).all();
+        return withCors(json({ ok: true, settings: Object.fromEntries((result.results || []).map(row => [row.setting_key, row.value_text])) }, 200, { "Cache-Control": "no-store" }), cors);
+      }
+      if (studioUrl.pathname === "/v1/studio/settings" && request.method === "POST") {
+        let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
+        const allowed = ["brand", "lessons"];
+        const entries = Object.entries(body || {}).filter(([key, value]) => allowed.includes(key) && typeof value === "string");
+        if (!entries.length) return withCors(safeError("No supported settings supplied.", 400), cors);
+        for (const [key, value] of entries) {
+          await db.prepare("INSERT INTO workspace_settings (owner_email, setting_key, value_text, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(owner_email, setting_key) DO UPDATE SET value_text=excluded.value_text, updated_at=CURRENT_TIMESTAMP").bind(owner, key, value.slice(0, 60000)).run();
+        }
+        return withCors(json({ ok: true, saved: entries.map(([key]) => key) }), cors);
+      }
+
+      // Agent run history stores outputs only when the user explicitly saves/submits them.
+      if (studioUrl.pathname === "/v1/studio/runs" && request.method === "GET") {
+        const result = await db.prepare("SELECT id, agent_id, task, output, status, created_at FROM agent_runs WHERE owner_email = ? ORDER BY created_at DESC LIMIT 100").bind(owner).all();
+        return withCors(json({ ok: true, runs: result.results || [] }, 200, { "Cache-Control": "no-store" }), cors);
+      }
+      if (studioUrl.pathname === "/v1/studio/runs" && request.method === "POST") {
+        let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
+        const id = crypto.randomUUID();
+        const agentId = String(body.agent_id || "").slice(0, 80);
+        const task = String(body.task || "").slice(0, 5000);
+        const output = String(body.output || "").slice(0, 20000);
+        const status = String(body.status || "completed").slice(0, 40);
+        if (!agentId || !output) return withCors(safeError("Agent and output are required.", 400), cors);
+        await db.prepare("INSERT INTO agent_runs (id, owner_email, agent_id, task, output, status) VALUES (?, ?, ?, ?, ?, ?)").bind(id, owner, agentId, task, output, status).run();
+        return withCors(json({ ok: true, id }, 201), cors);
+      }
+
+      // Upload metadata only. Media bytes remain in the user's chosen local folder for now.
+      if (studioUrl.pathname === "/v1/studio/uploads" && request.method === "GET") {
+        const result = await db.prepare("SELECT id, file_name, content_type, note, status, created_at FROM upload_records WHERE owner_email = ? ORDER BY created_at DESC LIMIT 500").bind(owner).all();
+        return withCors(json({ ok: true, uploads: result.results || [] }, 200, { "Cache-Control": "no-store" }), cors);
+      }
+      if (studioUrl.pathname === "/v1/studio/uploads" && request.method === "POST") {
+        let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
+        const id = crypto.randomUUID();
+        const fileName = String(body.file_name || "").slice(0, 255);
+        if (!fileName) return withCors(safeError("File name is required.", 400), cors);
+        await db.prepare("INSERT INTO upload_records (id, owner_email, file_name, content_type, note, status) VALUES (?, ?, ?, ?, ?, ?)").bind(id, owner, fileName, String(body.content_type || "").slice(0, 100), String(body.note || "").slice(0, 2000), String(body.status || "جديد").slice(0, 40)).run();
+        return withCors(json({ ok: true, id }, 201), cors);
+      }
+
       if (studioUrl.pathname === "/v1/studio/accounts" && request.method === "GET") {
         const result = await db.prepare("SELECT id, platform, username, display_name, status, created_at FROM accounts WHERE owner_email = ? ORDER BY created_at DESC").bind(email.toLowerCase()).all();
         return withCors(json({ ok: true, accounts: result.results || [] }, 200, { "Cache-Control": "no-store" }), cors);
