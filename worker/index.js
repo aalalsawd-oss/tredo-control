@@ -362,7 +362,7 @@ export default {
 
     const url = new URL(request.url);
     const path = url.pathname;
-    if (path !== "/v1/messages" && path !== "/v1/images/generations") {
+    if (path !== "/v1/messages" && path !== "/v1/responses" && path !== "/v1/images/generations") {
       return withCors(safeError("Not found.", 404), cors);
     }
 
@@ -398,6 +398,30 @@ export default {
       delete body.betas;
       const upstream = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST", headers, body: JSON.stringify(body)
+      });
+      return withCors(new Response(upstream.body, {
+        status: upstream.status,
+        headers: {
+          "content-type": upstream.headers.get("content-type") || "application/json",
+          "cache-control": "no-store"
+        }
+      }), cors);
+    }
+
+    if (path === "/v1/responses") {
+      if (!env.OPENAI_API_KEY) return withCors(safeError("OpenAI API key is not configured on the Worker.", 503), cors);
+      if (!body || typeof body.input !== "string" || body.input.length > 18000) {
+        return withCors(safeError("Invalid ChatGPT request.", 400), cors);
+      }
+      const upstream = await fetch("https://api.openai.com/v1/responses", {
+        method: "POST",
+        headers: { "content-type": "application/json", "authorization": `Bearer ${env.OPENAI_API_KEY}` },
+        body: JSON.stringify({
+          model: body.model || "gpt-4.1",
+          instructions: String(body.instructions || "").slice(0, 5000),
+          input: body.input,
+          max_output_tokens: 2200
+        })
       });
       return withCors(new Response(upstream.body, {
         status: upstream.status,
