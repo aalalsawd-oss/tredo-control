@@ -960,8 +960,8 @@ function createWorkspaceDb(localDb){
   function query(c,ord,dir,lim){
     const run=()=>{let rows=(cache[c]||[]).slice();if(ord)rows.sort((a,b)=>String(a[ord]||'').localeCompare(String(b[ord]||''))*(dir==='desc'?-1:1));if(lim)rows=rows.slice(0,lim);const docs=rows.map(x=>snap(x.id,x));return{docs,size:docs.length,empty:!docs.length};};
     return{orderBy:(f,d)=>query(c,f,d||'asc',lim),limit:n=>query(c,ord,dir,n),
-      onSnapshot:(next,fail)=>{let active=true;const fn=()=>{if(active)next(run())};listeners.add(fn);refresh(c).then(fn).catch(e=>fail&&fail(e));return()=>{active=false;listeners.delete(fn)};},
-      get:async()=>{await refresh(c);return run();},
+      onSnapshot:(next,fail)=>{let active=true;const fn=()=>{if(active)next(run())};listeners.add(fn);refresh(c==='queue'?'settings':c).then(fn).catch(e=>fail&&fail(e));return()=>{active=false;listeners.delete(fn)};},
+      get:async()=>{await refresh(c==='queue'?'settings':c);return run();},
       add:async v=>{const id=v.id||crypto.randomUUID();
         if(c==='leads')await request('/v1/studio/leads','POST',{id,name:v.name,channel:v.ch,product:v.product,question:v.q,status:v.status});
         else if(c==='runs')await request('/v1/studio/runs','POST',{id,agent_id:v.agent,task:v.task,output:v.output,status:'completed'});
