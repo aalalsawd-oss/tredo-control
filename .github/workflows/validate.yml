@@ -34,6 +34,8 @@ jobs:
           PY
       - name: Check Worker JavaScript syntax
         run: node --check worker/index.js
+      - name: Run Worker guard tests
+        run: node --test tests/worker-guards.test.mjs
       - name: Check inline JavaScript in HTML
         run: |
           python3 - <<'PY'

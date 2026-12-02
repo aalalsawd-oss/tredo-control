@@ -297,6 +297,7 @@ export default {
         if (!post) return withCors(safeError("Post not found.", 404), cors);
         if (operation === "approve" && post.status !== "pending_approval") return withCors(safeError("Only pending posts can be approved.", 409), cors);
         if (operation === "reject" && post.status !== "pending_approval") return withCors(safeError("Only pending posts can be rejected.", 409), cors);
+        if (operation === "published" && !["scheduled", "ready_to_publish"].includes(post.status)) return withCors(safeError("Only approved posts can be marked as published.", 409), cors);
         const status = operation === "approve" ? "scheduled" : operation === "reject" ? "rejected" : "published";
         const column = operation === "approve" ? "approved_at" : operation === "reject" ? "rejected_at" : "published_at";
         await db.prepare("UPDATE posts SET status = ?, " + column + " = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_email = ?").bind(status, postId, email.toLowerCase()).run();
