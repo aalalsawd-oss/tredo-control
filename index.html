@@ -646,12 +646,31 @@ function renderLeads(){const tb=$('leads'),all=S.leads,rows=leadRows(),count=s=>
   $('leadFollowup').textContent=(count('تم الرد')+count('ينتظر دفع')).toLocaleString('en');
   $('leadResultCount').textContent=rows.length.toLocaleString('en')+' من '+all.length.toLocaleString('en')+' عميل';
   if(!rows.length){tb.replaceChildren(el('tr',{},[el('td',{colspan:'7',cls:'empty',text:all.length?'ماكو نتائج تطابق البحث والفلاتر.':'ماكو عملاء مسجلين. سجّل أول واحد فوق، أو الصق تعليقات واستخرجهم.'})]));return;}
-  tb.replaceChildren(...rows.map(l=>{const sel=el('select',{'aria-label':'الحالة'});STAT.forEach(s=>{const o=el('option',{text:s});if(s===l.status)o.selected=true;sel.append(o)});
+  const output=[];
+  rows.forEach(l=>{const sel=el('select',{'aria-label':'الحالة'});STAT.forEach(s=>{const o=el('option',{text:s});if(s===l.status)o.selected=true;sel.append(o)});
     sel.addEventListener('change',()=>db.doc('leads/'+l.id).update({status:sel.value}).catch(e=>banner(errMsg(e))));
     const reply=el('button',{cls:'btn',type:'button',text:'رد مقترح',onclick:async()=>{reply.disabled=true;
       try{const t=await ask(agentPrompt(byId('product-matcher'),'العميل: '+l.name+'\\nوين سأل: '+l.ch+'\\nالمنتج: '+l.product+'\\nسؤاله: '+l.q+'\\nقيّمه بسطر (درجة 1-5) واكتب الرد الخاص الجاهز.'),$('leadOut'));
         await addQueue({title:'رد على '+l.name,agent:'product-matcher',content:t,kind:'reply'});}catch(e){$('leadOut').textContent=errMsg(e)}reply.disabled=false;}});
-    return el('tr',{},[el('td',{cls:'num',text:fmtDate(l.createdAt)}),el('td',{text:l.name}),el('td',{text:l.ch}),el('td',{text:l.product}),el('td',{text:l.q}),el('td',{},[sel]),el('td',{},[reply])]);}));}
+    const profileBtn=el('button',{cls:'btn',type:'button',text:'ملف العميل'});
+    const row=el('tr',{},[el('td',{cls:'num',text:fmtDate(l.createdAt)}),el('td',{text:l.name}),el('td',{text:l.ch}),el('td',{text:l.product}),el('td',{text:l.q}),el('td',{},[sel]),el('td',{},[el('div',{cls:'row'},[profileBtn,reply])])]);
+    const scoreSel=el('select');[1,2,3,4,5].forEach(n=>{const o=el('option',{value:String(n),text:n+' / 5'});if(n===(Number(l.profile?.score)||3))o.selected=true;scoreSel.append(o)});
+    const interestSel=el('select');['ضعيف','متوسط','مرتفع','جاهز للاشتراك'].forEach(v=>{const o=el('option',{value:v,text:v});if(v===(l.profile?.interest||'متوسط'))o.selected=true;interestSel.append(o)});
+    const dateInput=el('input',{type:'date',value:l.profile?.next_followup||''});
+    const notesInput=el('textarea',{placeholder:'ملاحظات التواصل، اعتراضات العميل، احتياجه…'});notesInput.value=l.profile?.notes||'';notesInput.style.minHeight='78px';
+    const save=el('button',{cls:'btn main',type:'button',text:'حفظ ملف العميل'}),msg=el('span',{cls:'note',text:l.profile?.updated_at?'آخر تحديث: '+fmtDate(Date.parse(l.profile.updated_at)||Date.now()):'بعده ماكو ملف متابعة'});
+    const label=(t,field)=>el('label',{},[document.createTextNode(t),field]);
+    const panel=el('div',{cls:'box'},[el('h3',{text:'ملف متابعة — '+l.name}),el('div',{cls:'grid'},[label('درجة الاهتمام',scoreSel),label('مستوى الاهتمام',interestSel),label('موعد المتابعة القادم',dateInput)]),label('ملاحظات داخلية',notesInput),el('div',{cls:'row'},[save,msg])]);
+    const detail=el('tr');detail.append(el('td',{colspan:'7'},[panel]));detail.hidden=true;
+    profileBtn.addEventListener('click',()=>{detail.hidden=!detail.hidden;profileBtn.textContent=detail.hidden?'ملف العميل':'إخفاء الملف';});
+    save.addEventListener('click',async()=>{save.disabled=true;msg.textContent='يحفظ…';try{
+      await request('/v1/studio/leads/'+encodeURIComponent(l.id)+'/profile','POST',{score:Number(scoreSel.value),interest:interestSel.value,next_followup:dateInput.value,notes:notesInput.value});
+      msg.textContent='انحفظ ملف العميل.';await refresh('leads');
+    }catch(e){msg.textContent=errMsg(e)}finally{save.disabled=false}});
+    output.push(row,detail);
+  });
+  tb.replaceChildren(...output);
+}
 ['leadSearch','leadFilterChannel','leadFilterProduct','leadFilterStatus'].forEach(id=>$(id).addEventListener('input',renderLeads));
 $('leadClearFilters').addEventListener('click',()=>{['leadSearch','leadFilterChannel','leadFilterProduct','leadFilterStatus'].forEach(id=>$(id).value='');renderLeads();});
 $('leadExport').addEventListener('click',()=>{const rows=leadRows();if(!rows.length){$('leadResultCount').textContent='ماكو بيانات للتصدير.';return;}
@@ -833,7 +852,7 @@ function createWorkspaceDb(localDb){
   const snap=(id,value)=>({id,exists:!!value,data:()=>value?clone(value):undefined});
   const listeners=new Set();
   const notify=()=>listeners.forEach(fn=>fn());
-  const mapLead=x=>({id:x.id,name:x.name,ch:x.channel,product:x.product,q:x.question,status:x.status,createdAt:Date.parse(x.created_at||'')||Date.now(),updatedAt:x.updated_at});
+  const mapLead=x=>({id:x.id,name:x.name,ch:x.channel,product:x.product,q:x.question,status:x.status,profile:(()=>{try{return JSON.parse(x.profile_json||'{}')}catch{return {}}})(),createdAt:Date.parse(x.created_at||'')||Date.now(),updatedAt:x.updated_at});
   const mapMetric=x=>({id:x.week,week:x.week,views:Number(x.views)||0,visits:Number(x.visits)||0,likes:Number(x.likes)||0,comments:Number(x.comments)||0,shares:Number(x.shares)||0,followers:Number(x.followers)||0,tg:Number(x.telegram_joins)||0,createdAt:Date.parse(x.created_at||'')||Date.now()});
   const settings={brand:'',lessons:''};
   async function refresh(c){
