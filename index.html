@@ -398,6 +398,21 @@ button:disabled{filter:saturate(.55)}
     <label>شنو سأل بالضبط<textarea id="lQ" style="min-height:70px"></textarea></label>
     <div class="row"><button class="btn main" id="lAdd">سجّل</button><button class="btn" id="lBulk">الصق رسائل كثيرة واستخرج العملاء</button><span class="note" id="lNote"></span></div>
   </div>
+  <div class="grid" style="margin-top:14px" id="leadStats">
+    <div class="tile"><div class="k">كل العملاء</div><div class="v" id="leadTotal">0</div></div>
+    <div class="tile"><div class="k">عملاء جدد</div><div class="v" id="leadNew">0</div></div>
+    <div class="tile"><div class="k">مشتركين</div><div class="v" id="leadSubscribed">0</div></div>
+    <div class="tile"><div class="k">بانتظار المتابعة</div><div class="v" id="leadFollowup">0</div></div>
+  </div>
+  <div class="box" style="margin-top:12px">
+    <div class="grid">
+      <label>بحث بالاسم أو السؤال<input id="leadSearch" type="search" placeholder="اكتب اسم أو كلمة من السؤال…"></label>
+      <label>تصفية حسب المنصة<select id="leadFilterChannel"><option value="">كل المنصات</option><option>تيك توك تعليق</option><option>تيك توك خاص</option><option>تليكرام</option><option>إنستغرام</option><option>الموقع</option></select></label>
+      <label>تصفية حسب المنتج<select id="leadFilterProduct"><option value="">كل المنتجات</option><option>الدورات</option><option>قناة المحللين</option><option>قناة Swing</option><option>بوتات AI</option><option>شعيوطة</option><option>ناسخ تريدو</option><option>غير محدد</option></select></label>
+      <label>تصفية حسب الحالة<select id="leadFilterStatus"><option value="">كل الحالات</option><option>جديد</option><option>تم الرد</option><option>ينتظر دفع</option><option>مشترك</option><option>بارد</option><option>مغلق</option></select></label>
+    </div>
+    <div class="row"><button class="btn" id="leadClearFilters" type="button">مسح الفلاتر</button><button class="btn main" id="leadExport" type="button">تصدير النتائج CSV</button><span class="note" id="leadResultCount">0 نتيجة</span></div>
+  </div>
   <div class="tbl" style="margin-top:12px"><table><thead><tr><th>التاريخ</th><th>الاسم</th><th>القناة</th><th>المنتج</th><th>السؤال</th><th>الحالة</th><th></th></tr></thead><tbody id="leads"></tbody></table></div>
   <div class="out" id="leadOut" style="margin-top:10px"></div>
 </section>
@@ -623,14 +638,28 @@ $('lBulk').addEventListener('click',async()=>{const raw=$('lQ').value.trim();if(
   try{const r=await sample.json(agentPrompt(byId('lead-catcher'),'من هذي الرسائل/التعليقات، طلّع بس الأشخاص اللي سألوا عن خدمة أو سعر أو اشتراك. رجّع JSON بس: {"leads":[{"name":"","product":"الدورات|قناة المحللين|قناة Swing|بوتات AI|شعيوطة|ناسخ تريدو|غير محدد","q":""}]}\n\n'+raw),{modelTier:'default',cache:false});
     const L=(r&&r.leads)||[];for(const l of L){await db.collection('leads').add({name:String(l.name||'—').slice(0,80),ch:$('lCh').value,product:String(l.product||'غير محدد').slice(0,40),q:String(l.q||'').slice(0,1000),status:'جديد',createdAt:Date.now()});}
     $('lNote').textContent='انسجل '+L.length+' عميل.';$('lQ').value='';}catch(e){$('lNote').textContent=errMsg(e)}$('lBulk').disabled=false;});
-function renderLeads(){const tb=$('leads');$('t-leads').textContent=S.leads.filter(l=>l.status==='جديد').length;
-  if(!S.leads.length){tb.replaceChildren(el('tr',{},[el('td',{colspan:'7',cls:'empty',text:'ماكو عملاء مسجلين. سجّل أول واحد فوق، أو الصق تعليقات واستخرجهم.'})]));return;}
-  tb.replaceChildren(...S.leads.map(l=>{const sel=el('select',{'aria-label':'الحالة'});STAT.forEach(s=>{const o=el('option',{text:s});if(s===l.status)o.selected=true;sel.append(o)});
+function leadRows(){const q=$('leadSearch').value.trim().toLocaleLowerCase(),ch=$('leadFilterChannel').value,product=$('leadFilterProduct').value,status=$('leadFilterStatus').value;
+  return S.leads.filter(l=>(!q||(String(l.name||'')+' '+String(l.q||'')).toLocaleLowerCase().includes(q))&&(!ch||l.ch===ch)&&(!product||l.product===product)&&(!status||l.status===status));}
+function renderLeads(){const tb=$('leads'),all=S.leads,rows=leadRows(),count=s=>all.filter(l=>l.status===s).length;
+  $('t-leads').textContent=count('جديد');$('leadTotal').textContent=all.length.toLocaleString('en');
+  $('leadNew').textContent=count('جديد').toLocaleString('en');$('leadSubscribed').textContent=count('مشترك').toLocaleString('en');
+  $('leadFollowup').textContent=(count('تم الرد')+count('ينتظر دفع')).toLocaleString('en');
+  $('leadResultCount').textContent=rows.length.toLocaleString('en')+' من '+all.length.toLocaleString('en')+' عميل';
+  if(!rows.length){tb.replaceChildren(el('tr',{},[el('td',{colspan:'7',cls:'empty',text:all.length?'ماكو نتائج تطابق البحث والفلاتر.':'ماكو عملاء مسجلين. سجّل أول واحد فوق، أو الصق تعليقات واستخرجهم.'})]));return;}
+  tb.replaceChildren(...rows.map(l=>{const sel=el('select',{'aria-label':'الحالة'});STAT.forEach(s=>{const o=el('option',{text:s});if(s===l.status)o.selected=true;sel.append(o)});
     sel.addEventListener('change',()=>db.doc('leads/'+l.id).update({status:sel.value}).catch(e=>banner(errMsg(e))));
     const reply=el('button',{cls:'btn',type:'button',text:'رد مقترح',onclick:async()=>{reply.disabled=true;
-      try{const t=await ask(agentPrompt(byId('product-matcher'),'العميل: '+l.name+'\nوين سأل: '+l.ch+'\nالمنتج: '+l.product+'\nسؤاله: '+l.q+'\nقيّمه بسطر (درجة 1-5) واكتب الرد الخاص الجاهز.'),$('leadOut'));
+      try{const t=await ask(agentPrompt(byId('product-matcher'),'العميل: '+l.name+'\\nوين سأل: '+l.ch+'\\nالمنتج: '+l.product+'\\nسؤاله: '+l.q+'\\nقيّمه بسطر (درجة 1-5) واكتب الرد الخاص الجاهز.'),$('leadOut'));
         await addQueue({title:'رد على '+l.name,agent:'product-matcher',content:t,kind:'reply'});}catch(e){$('leadOut').textContent=errMsg(e)}reply.disabled=false;}});
     return el('tr',{},[el('td',{cls:'num',text:fmtDate(l.createdAt)}),el('td',{text:l.name}),el('td',{text:l.ch}),el('td',{text:l.product}),el('td',{text:l.q}),el('td',{},[sel]),el('td',{},[reply])]);}));}
+['leadSearch','leadFilterChannel','leadFilterProduct','leadFilterStatus'].forEach(id=>$(id).addEventListener('input',renderLeads));
+$('leadClearFilters').addEventListener('click',()=>{['leadSearch','leadFilterChannel','leadFilterProduct','leadFilterStatus'].forEach(id=>$(id).value='');renderLeads();});
+$('leadExport').addEventListener('click',()=>{const rows=leadRows();if(!rows.length){$('leadResultCount').textContent='ماكو بيانات للتصدير.';return;}
+  const cols=[['التاريخ',l=>new Date(l.createdAt).toLocaleString('en-GB')],['الاسم',l=>l.name],['القناة',l=>l.ch],['المنتج',l=>l.product],['السؤال',l=>l.q],['الحالة',l=>l.status]];
+  const cell=v=>{let s=String(v??'');if(/^[=+\\-@\\t\\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+  const csv='\\uFEFF'+[cols.map(x=>cell(x[0])).join(','),...rows.map(l=>cols.map(x=>cell(x[1](l))).join(','))].join('\\r\\n');
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'})),a=document.createElement('a');a.href=url;a.download='tredo-customers-'+today()+'.csv';document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);
+});
 
 /* ---------- metrics ---------- */
 $('mWeek').value=today();
