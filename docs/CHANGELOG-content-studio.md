@@ -14,9 +14,11 @@
 8. **حذف حسابات النشر فعلياً:** كان الحذف محلياً فقط والحساب يرجع بعد المزامنة. أضيف `POST /v1/studio/accounts/:id/delete` (يرفض الحذف إذا الحساب عليه منشورات) والواجهة صارت تستدعيه.
 9. **وثيقة تخطيط ربط Telegram:** `docs/telegram-connection-plan.md` (تخطيط فقط، غير مفعّل).
 
+10. **تكامل TikTok الرسمي (Login Kit OAuth v2 + Display API)** — كود جاهز، غير مفعّل ولم يُنشر: `worker/tiktok.js`، مهاجرة `0004_tiktok_oauth.sql` (إضافة جداول فقط)، تبويب "ربط TikTok" (`tiktok-accounts.html`)، 13 اختبار (`tests/tiktok.test.mjs`)، والتوثيق `docs/tiktok-setup.md`. التوكنات مشفّرة AES-GCM ولا تُعاد من أي مسار. النشر عبر TikTok غير منفّذ (`publishingReady=false`). يحتاج لتفعيله: تطبيق TikTok + أسرار Worker + migration + Access Bypass لمسار `/v1/tiktok/public/*` + موافقتك.
+
 ## لم يتغير (حسب طلبك)
 - لا ربط فعلي لحسابات التواصل، لا نشر ولا مراسلات تلقائية.
-- لا دمج لـ PR #2 ولا نشر على الإنتاج. لا migrations جديدة.
+- لا دمج ولا نشر على الإنتاج بدون موافقتك. المهاجرة 0004 غير مطبّقة على D1.
 
 ## المتبقي (مقترح، بانتظار موافقتك)
 - توحيد إعدادات gateway/model بين index.html وcontent-manager.html (حالياً مكرّرة بـ localStorage).

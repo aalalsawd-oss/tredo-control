@@ -25,7 +25,8 @@ jobs:
           db = sqlite3.connect(":memory:")
           db.executescript(Path("worker/migrations/0002_workspace_data.sql").read_text(encoding="utf-8"))
           db.executescript(Path("worker/migrations/0003_social_conversations.sql").read_text(encoding="utf-8"))
-          expected = {"leads", "metrics", "workspace_settings", "agent_runs", "upload_records", "social_connections", "conversation_messages", "lead_sources"}
+          db.executescript(Path("worker/migrations/0004_tiktok_oauth.sql").read_text(encoding="utf-8"))
+          expected = {"tiktok_accounts", "tiktok_invites", "tiktok_oauth_states", "tiktok_videos", "leads", "metrics", "workspace_settings", "agent_runs", "upload_records", "social_connections", "conversation_messages", "lead_sources"}
           actual = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           missing = expected - actual
           if missing:
@@ -33,9 +34,11 @@ jobs:
           print(f"Validated {len(expected)} D1 tables and migration SQL.")
           PY
       - name: Check Worker JavaScript syntax
-        run: node --check worker/index.js
+        run: |
+          node --check worker/index.js
+          node --check worker/tiktok.js
       - name: Run Worker guard tests
-        run: node --test tests/worker-guards.test.mjs
+        run: node --test tests/worker-guards.test.mjs tests/tiktok.test.mjs
       - name: Check inline JavaScript in HTML
         run: |
           python3 - <<'PY'
@@ -66,7 +69,7 @@ jobs:
                       self.parts.append("".join(self.current))
                       self.active = False
 
-          for filename in ("index.html", "content-manager.html"):
+          for filename in ("index.html", "content-manager.html", "tiktok-accounts.html"):
               path = Path(filename)
               if not path.exists():
                   continue

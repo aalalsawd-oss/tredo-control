@@ -1,3 +1,5 @@
+import { handleTikTok } from "./tiktok.js";
+
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 
 function json(data, status = 200, headers = {}) {
@@ -66,6 +68,10 @@ export default {
     }
 
     if (origin && !Object.keys(cors).length) return safeError("Origin not allowed.", 403);
+
+    // TikTok official OAuth (Login Kit) + Display API: see worker/tiktok.js
+    const tiktokResponse = await handleTikTok(request, env, ctx, cors);
+    if (tiktokResponse) return tiktokResponse;
 
     const studioUrl = new URL(request.url);
     if (studioUrl.pathname.startsWith("/v1/studio/")) {
@@ -319,27 +325,6 @@ export default {
         return withCors(json({ ok: true, id: postId, status }), cors);
       }
       return withCors(safeError("Not found.", 404), cors);
-    }
-
-    if (request.method === "GET" && new URL(request.url).pathname === "/v1/tiktok/status") {
-      if (!ctx.access) return withCors(safeError("Authentication required.", 401), cors);
-      const identity = await ctx.access.getIdentity();
-      if (!identity?.email || identity.email.toLowerCase() !== (env.ALLOWED_EMAIL || "").toLowerCase()) {
-        return withCors(safeError("This account is not authorized.", 403), cors);
-      }
-      return withCors(json({
-        ok: true,
-        provider: "TikTok",
-        configured: Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET && env.TIKTOK_REDIRECT_URI),
-        oauthReady: Boolean(env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET && env.TIKTOK_REDIRECT_URI),
-        publishingReady: false,
-        missing: [
-          ...(!env.TIKTOK_CLIENT_KEY ? ["TIKTOK_CLIENT_KEY"] : []),
-          ...(!env.TIKTOK_CLIENT_SECRET ? ["TIKTOK_CLIENT_SECRET"] : []),
-          ...(!env.TIKTOK_REDIRECT_URI ? ["TIKTOK_REDIRECT_URI"] : [])
-        ],
-        note: "TikTok OAuth and Content Posting API permissions still need to be configured and reviewed."
-      }), cors);
     }
 
     if (request.method === "GET" && new URL(request.url).pathname === "/health") {

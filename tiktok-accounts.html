@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1220"><title>TREDO | ربط حسابات TikTok</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121b2c;--panel2:#172338;--ink:#e7ecf4;--muted:#9eacc2;--line:#293750;--gold:#e3ac3c;--green:#45c58b;--blue:#7fa2f5;--red:#e87979;font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 90% 0%,#1b2b45 0,transparent 42%),var(--bg);color:var(--ink);line-height:1.75}
+main{max-width:1100px;margin:auto;padding:22px 18px 60px}
+h1{font-size:23px;margin:2px 0}h2{font-size:18px;margin:0 0 6px}.brand{font-size:12px;color:var(--gold);letter-spacing:.08em}.muted,.hint{color:var(--muted);font-size:13px}
+.card{background:linear-gradient(145deg,rgba(24,37,58,.96),rgba(16,26,43,.98));border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row.between{justify-content:space-between}
+button,.btn{font:inherit;font-size:14px;border-radius:10px;border:1px solid var(--line);background:#1b2a42;color:var(--ink);padding:8px 13px;cursor:pointer;text-decoration:none}
+button.primary{background:var(--gold);border-color:var(--gold);color:#211806;font-weight:700}button.danger{border-color:#6b3a3a;color:#f3a1a1}button:disabled{opacity:.45;cursor:not-allowed}
+input{font:inherit;font-size:14px;background:#0b1423;border:1px solid var(--line);border-radius:9px;padding:9px;color:var(--ink);min-width:200px}input:focus,button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.pill{font-size:11px;border-radius:99px;padding:2px 10px;border:1px solid var(--line);white-space:nowrap}
+.pill.ok{color:var(--green);border-color:#2f6b52;background:#12291f}.pill.warn{color:#f0c76e;border-color:#725a2c;background:#3a2d16}.pill.bad{color:var(--red);border-color:#6b3a3a;background:#2c1818}
+.notice{border:1px solid #6b552d;background:#2c2417;color:#f1d69b;border-radius:12px;padding:11px 14px;margin-top:14px;font-size:13px}
+.notice.ok{border-color:#2f6b52;background:#12291f;color:#a9e6c8}.notice.bad{border-color:#6b3a3a;background:#2c1818;color:#f3b3b3}
+.acct{display:grid;grid-template-columns:56px 1fr;gap:12px;padding:14px 0;border-top:1px solid var(--line)}.acct:first-child{border-top:0}
+.avatar{width:56px;height:56px;border-radius:50%;background:var(--panel2);border:1px solid var(--line);object-fit:cover;display:grid;place-items:center;color:var(--muted);font-size:20px}
+.stats{display:flex;gap:16px;flex-wrap:wrap;margin:6px 0;font-size:13px;color:var(--muted)}.stats b{color:var(--ink);font-variant-numeric:tabular-nums}
+.link{direction:ltr;text-align:left;word-break:break-all;background:#0b1423;border:1px dashed #3b4c66;border-radius:10px;padding:9px;font-size:12px;margin:8px 0;user-select:all}
+.empty{border:1px dashed #3b4c66;border-radius:14px;padding:22px;text-align:center;color:var(--muted);background:#111c2d}
+.vids{margin-top:8px;display:grid;gap:6px}.vid{background:var(--panel2);border-radius:10px;padding:8px 11px;font-size:13px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+ul.plain{margin:6px 0;padding-inline-start:20px;color:var(--muted);font-size:13px}
+</style></head>
+<body><main>
+<div class="brand">TREDO • TIKTOK OFFICIAL LOGIN</div>
+<h1>ربط حسابات TikTok</h1>
+<div class="muted">كل صاحب حساب يربط حسابه بنفسه عبر تسجيل الدخول الرسمي من TikTok ويوافق على الصلاحيات. TREDO لا يطلب ولا يخزّن أي كلمة مرور.</div>
+
+<div id="msg" role="status" aria-live="polite"></div>
+
+<section class="card" aria-labelledby="h-status">
+  <div class="row between"><h2 id="h-status">حالة الخادم</h2><button id="btn-status">تحديث</button></div>
+  <div id="status-box" class="muted">جاري الفحص…</div>
+</section>
+
+<section class="card" aria-labelledby="h-add">
+  <h2 id="h-add">ربط حساب جديد</h2>
+  <div class="hint">اكتب اسماً يعرّفك بصاحب الحساب (مثلاً: حمزة)، وأنشئ رابط الربط. الرابط يعمل مرة واحدة وينتهي بعد 7 أيام.</div>
+  <div class="row" style="margin-top:10px"><input id="label" maxlength="120" placeholder="اسم صاحب الحساب أو المروّج" aria-label="اسم صاحب الحساب"><button class="primary" id="btn-create">ربط حساب TikTok</button></div>
+  <div id="invite-box" hidden>
+    <div class="notice ok" style="margin-top:12px">الرابط جاهز. يظهر هنا مرة واحدة فقط؛ إذا أغلقت الصفحة أنشئ رابطاً جديداً.</div>
+    <div class="link" id="invite-url" dir="ltr"></div>
+    <div class="row"><button class="primary" id="btn-open">افتح الربط الآن (حسابي)</button><button id="btn-copy">انسخ الرابط للمروّج</button><span class="hint" id="copy-note"></span></div>
+    <div class="hint" style="margin-top:6px">"افتح الربط الآن" يفتح صفحة TikTok في تبويب جديد لتسجّل بحسابك. أما للمروّج فأرسل له الرابط ليفتحه بنفسه من جهازه.</div>
+  </div>
+  <h2 style="margin-top:18px;font-size:15px">روابط بانتظار الاستخدام</h2>
+  <div id="invites" class="muted">…</div>
+</section>
+
+<section class="card" aria-labelledby="h-accts">
+  <div class="row between"><h2 id="h-accts">الحسابات المرتبطة</h2><button id="btn-reload">تحديث القائمة</button></div>
+  <div id="accounts" class="muted">جاري التحميل…</div>
+</section>
+
+<section class="card">
+  <h2>ما الذي يفعله الربط وما لا يفعله</h2>
+  <ul class="plain">
+    <li>يقرأ بيانات الحساب العامة وقائمة الفيديوهات ومؤشراتها عبر Display API، حسب الصلاحيات التي وافق عليها صاحب الحساب وفعّلتها TikTok للتطبيق.</li>
+    <li>لا ينشر ولا يرسل رسائل ولا يرد على تعليقات. النشر عبر TikTok غير مفعّل، ويحتاج موافقة TikTok على تطبيقنا أولاً.</li>
+    <li>التوكنات تُخزَّن مشفّرة على الخادم فقط، ولا تظهر في الصفحة ولا في المتصفح. تقدر تفصل أي حساب بأي وقت.</li>
+  </ul>
+</section>
+</main>
+<script>
+(function(){
+'use strict';
+const DEFAULT_GATEWAY='https://tredo-ai-gateway.aalalsawd.workers.dev';
+let BASE=DEFAULT_GATEWAY;
+try{BASE=(localStorage.getItem('tredo-setting-gateway')||DEFAULT_GATEWAY).replace(/\/+$/,'')}catch(e){}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=n=>n==null?'—':Number(n).toLocaleString('ar-IQ');
+const when=d=>{if(!d)return '—';const t=new Date(String(d).includes('T')?d:String(d).replace(' ','T')+'Z');return Number.isNaN(+t)?'—':t.toLocaleString('ar-IQ',{dateStyle:'medium',timeStyle:'short'})};
+const safeImg=u=>/^https:\/\//.test(u||'')?u:'';
+let currentInvite=null;
+
+/* Cloudflare Access rejects CORS preflights, so only simple requests are used: GET without custom headers, POST as text/plain. */
+async function api(path,post,body){
+  const init={credentials:'include',method:post?'POST':'GET'};
+  if(post){init.headers={'Content-Type':'text/plain;charset=UTF-8'};init.body=JSON.stringify(body||{})}
+  let res;
+  try{res=await fetch(BASE+path,init)}catch(e){throw new Error('تعذر الاتصال بالخادم. تأكد من تسجيل الدخول عبر Cloudflare Access.')}
+  let data=null;try{data=await res.json()}catch(e){}
+  if(!res.ok){const err=new Error((data&&data.error&&data.error.message)||('خطأ '+res.status));err.status=res.status;err.data=data;throw err}
+  return data;
+}
+function say(text,kind){$('msg').innerHTML=text?'<div class="notice '+(kind||'')+'">'+esc(text)+'</div>':''}
+
+async function loadStatus(){
+  const box=$('status-box');
+  try{
+    const s=await api('/v1/tiktok/status');
+    if(s.oauthReady){
+      box.innerHTML='<span class="pill ok">جاهز</span> الخادم مهيّأ للربط الرسمي. الصلاحيات المطلوبة: <b dir="ltr">'+esc((s.scopes||[]).join(', '))+'</b>';
+    }else{
+      const names={TIKTOK_CLIENT_KEY:'معرّف التطبيق (Client Key)',TIKTOK_CLIENT_SECRET:'السر (Client Secret)',TIKTOK_REDIRECT_URI:'عنوان العودة (Redirect URI)',TIKTOK_TOKEN_ENC_KEY:'مفتاح تشفير التوكنات'};
+      box.innerHTML='<span class="pill warn">غير مكتمل</span> الربط ما يشتغل لحد ما تكتمل إعدادات الخادم. الناقص: '+(s.missing||[]).map(m=>'<b>'+esc(names[m]||m)+'</b>').join('، ')+'<div class="hint">الخطوات بملف docs/tiktok-setup.md.</div>';
+    }
+    $('btn-create').disabled=!s.oauthReady;
+  }catch(e){box.innerHTML='<span class="pill bad">غير متصل</span> '+esc(e.message)}
+}
+
+const STATUS={connected:['متصل','ok'],expired:['منتهي – يحتاج إعادة ربط','warn'],disconnected:['مفصول','bad'],error:['خطأ','bad']};
+function acctHtml(a){
+  const st=STATUS[a.status]||[a.status,'warn'];
+  const img=safeImg(a.avatar_url);
+  const name=a.display_name||a.username||a.label||'حساب TikTok';
+  const scopes=(a.scopes||'').split(',').filter(Boolean);
+  const connected=a.status==='connected';
+  return '<div class="acct" data-id="'+esc(a.id)+'">'+
+    (img?'<img class="avatar" src="'+esc(img)+'" alt="" referrerpolicy="no-referrer" loading="lazy">':'<div class="avatar" aria-hidden="true">T</div>')+
+    '<div><div class="row"><b>'+esc(name)+'</b>'+(a.username?'<span class="muted" dir="ltr">@'+esc(a.username)+'</span>':'')+'<span class="pill '+st[1]+'">'+esc(st[0])+'</span>'+(a.label?'<span class="pill">'+esc(a.label)+'</span>':'')+'</div>'+
+    '<div class="stats"><span>المتابعون <b>'+num(a.follower_count)+'</b></span><span>الإعجابات <b>'+num(a.likes_count)+'</b></span><span>الفيديوهات <b>'+num(a.video_count)+'</b></span><span>آخر مزامنة <b>'+esc(when(a.last_synced_at))+'</b></span></div>'+
+    '<div class="hint" dir="ltr" style="text-align:left">ID: '+esc(a.open_id)+(scopes.length?' • '+esc(scopes.join(', ')):'')+'</div>'+
+    (a.last_error?'<div class="hint" style="color:var(--red)">آخر خطأ: '+esc(a.last_error)+'</div>':'')+
+    '<div class="row" style="margin-top:8px">'+
+      (connected?'<button data-act="sync">مزامنة الآن</button><button data-act="videos">الفيديوهات</button>':'')+
+      '<button data-act="reconnect">إعادة ربط</button>'+
+      (a.status!=='disconnected'?'<button class="danger" data-act="disconnect">فصل الحساب</button>':'<button class="danger" data-act="remove">حذف السجل</button>')+
+    '</div><div class="vids" data-vids hidden></div></div></div>';
+}
+async function loadAccounts(){
+  const box=$('accounts');
+  try{
+    const r=await api('/v1/tiktok/accounts');
+    box.innerHTML=r.accounts.length?r.accounts.map(acctHtml).join(''):'<div class="empty"><b>ماكو حسابات مرتبطة بعد</b><br>أنشئ رابط ربط من الأعلى وافتحه بحساب TikTok.</div>';
+  }catch(e){box.innerHTML='<div class="notice bad">'+esc(e.message)+'</div>'}
+}
+async function loadInvites(){
+  const box=$('invites');
+  try{
+    const r=await api('/v1/tiktok/invites');
+    const open=(r.invites||[]).filter(i=>!i.used_at&&!i.revoked_at&&new Date(i.expires_at)>new Date());
+    box.innerHTML=open.length?open.map(i=>'<div class="row between" style="padding:6px 0;border-top:1px solid var(--line)"><span>'+esc(i.label||'بدون اسم')+(i.reconnect_account_id?' <span class="pill">إعادة ربط</span>':'')+' <span class="hint">ينتهي '+esc(when(i.expires_at))+'</span></span><button class="danger" data-revoke="'+esc(i.id)+'">إلغاء</button></div>').join(''):'<span class="hint">ماكو روابط معلّقة.</span>';
+  }catch(e){box.innerHTML='<span class="hint">'+esc(e.message)+'</span>'}
+}
+function showInvite(inv){
+  currentInvite=inv;$('invite-url').textContent=inv.url;$('invite-box').hidden=false;$('copy-note').textContent='';
+}
+async function createInvite(payload){
+  const r=await api('/v1/tiktok/invites',true,payload);
+  showInvite(r.invite);loadInvites();return r.invite;
+}
+
+$('btn-create').addEventListener('click',async()=>{
+  const b=$('btn-create');b.disabled=true;say('');
+  try{await createInvite({label:$('label').value.trim()})}catch(e){say(e.message,'bad')}finally{b.disabled=false}
+});
+$('btn-open').addEventListener('click',()=>{if(currentInvite)window.open(currentInvite.url,'_blank','noopener')});
+$('btn-copy').addEventListener('click',async()=>{
+  if(!currentInvite)return;
+  try{await navigator.clipboard.writeText(currentInvite.url);$('copy-note').textContent='تم النسخ ✓'}
+  catch(e){const r=document.createRange();r.selectNodeContents($('invite-url'));const s=getSelection();s.removeAllRanges();s.addRange(r);$('copy-note').textContent='حدّد الرابط وانسخه يدوياً.'}
+});
+$('btn-status').addEventListener('click',loadStatus);
+$('btn-reload').addEventListener('click',()=>{loadAccounts();loadInvites()});
+$('invites').addEventListener('click',async e=>{
+  const id=e.target&&e.target.dataset&&e.target.dataset.revoke;if(!id)return;
+  try{await api('/v1/tiktok/invites/'+encodeURIComponent(id)+'/revoke',true);if(currentInvite&&currentInvite.id===id){currentInvite=null;$('invite-box').hidden=true}loadInvites()}catch(err){say(err.message,'bad')}
+});
+$('accounts').addEventListener('click',async e=>{
+  const btn=e.target.closest('button[data-act]');if(!btn)return;
+  const row=btn.closest('.acct');const id=row.dataset.id;const act=btn.dataset.act;const enc=encodeURIComponent(id);
+  btn.disabled=true;say('');
+  try{
+    if(act==='sync'){
+      const r=await api('/v1/tiktok/accounts/'+enc+'/sync',true);
+      say('تمت المزامنة: '+(r.profile?'بيانات الحساب ✓ ':'')+(r.videos?(r.videos+' فيديو '):'')+((r.warnings||[]).length?'— تنبيه: '+r.warnings.join(' | '):''),r.warnings&&r.warnings.length?'':'ok');
+      await loadAccounts();
+    }else if(act==='videos'){
+      const box=row.querySelector('[data-vids]');
+      if(!box.hidden){box.hidden=true;return}
+      const r=await api('/v1/tiktok/accounts/'+enc+'/videos');
+      box.innerHTML=r.videos.length?r.videos.map(v=>'<div class="vid"><span>'+esc(v.title||v.description||v.video_id)+'</span><span class="muted">👁 '+num(v.view_count)+' • ♥ '+num(v.like_count)+' • 💬 '+num(v.comment_count)+' • ↗ '+num(v.share_count)+'</span></div>').join(''):'<div class="hint">ماكو فيديوهات محفوظة. اضغط «مزامنة الآن» أولاً (تحتاج صلاحية video.list).</div>';
+      box.hidden=false;
+    }else if(act==='reconnect'){
+      const inv=await createInvite({label:'',reconnect_account_id:id});
+      window.open(inv.url,'_blank','noopener');say('فتحنا صفحة TikTok بتبويب جديد. سجّل بنفس الحساب لإعادة الربط.','ok');
+    }else if(act==='disconnect'){
+      if(!confirm('فصل هذا الحساب؟ راح تُحذف التوكنات من الخادم وتُلغى صلاحية TREDO عند TikTok.'))return;
+      const r=await api('/v1/tiktok/accounts/'+enc+'/disconnect',true);
+      say(r.revoked_at_tiktok?'تم فصل الحساب وإلغاء التفويض عند TikTok.':'تم فصل الحساب وحذف التوكنات. (لم نتمكن من تأكيد الإلغاء عند TikTok، يقدر صاحب الحساب يلغيه من إعدادات TikTok.)',r.revoked_at_tiktok?'ok':'');
+      await loadAccounts();
+    }else if(act==='remove'){
+      if(!confirm('حذف سجل الحساب والفيديوهات المحفوظة نهائياً؟'))return;
+      await api('/v1/tiktok/accounts/'+enc+'/remove',true);say('تم حذف السجل.','ok');await loadAccounts();
+    }
+  }catch(err){say(err.message,'bad');if(err.data&&err.data.expired)loadAccounts()}
+  finally{btn.disabled=false}
+});
+
+loadStatus();loadAccounts();loadInvites();
+})();
+</script>
+<script>(function(){if(window.parent===window)return;let last=0;function send(){const h=Math.ceil(document.documentElement.scrollHeight);if(Math.abs(h-last)<2)return;last=h;window.parent.postMessage({type:'tredo-frame-height',height:h},location.origin)}if('ResizeObserver' in window)new ResizeObserver(send).observe(document.body);window.addEventListener('load',send);send()})();</script>
+</body></html>

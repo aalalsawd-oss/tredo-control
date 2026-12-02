@@ -1,0 +1,421 @@
+// TREDO Control: official TikTok Login Kit (OAuth v2) + Display API integration.
+//
+// Security rules implemented here:
+//  - Only the official TikTok OAuth flow is used. Passwords are never requested or stored.
+//  - Access/refresh tokens are encrypted (AES-GCM) with the Worker secret TIKTOK_TOKEN_ENC_KEY
+//    before they reach D1, and no route ever returns them.
+//  - `state` is random, single-use, stored hashed, expires in 10 minutes and is bound to the
+//    browser through an HttpOnly cookie (login-CSRF protection).
+//  - Connect links are one-time invites created by the admin (ALLOWED_EMAIL behind Cloudflare Access).
+//  - Nothing is published to TikTok: the Content Posting API is intentionally NOT implemented.
+//
+// Public routes (need a Cloudflare Access *bypass* for exactly this path prefix, see docs):
+//    GET /v1/tiktok/public/start?invite=...      GET /v1/tiktok/public/callback
+// Admin routes (Cloudflare Access identity must equal ALLOWED_EMAIL):
+//    GET  /v1/tiktok/status | /accounts | /invites | /accounts/:id/videos
+//    POST /v1/tiktok/invites | /invites/:id/revoke | /accounts/:id/{sync,disconnect,remove}
+
+const TOKEN_URL = "https://open.tiktokapis.com/v2/oauth/token/";
+const REVOKE_URL = "https://open.tiktokapis.com/v2/oauth/revoke/";
+const AUTHORIZE_URL = "https://www.tiktok.com/v2/auth/authorize/";
+const USER_INFO_URL = "https://open.tiktokapis.com/v2/user/info/";
+const VIDEO_LIST_URL = "https://open.tiktokapis.com/v2/video/list/";
+const DEFAULT_SCOPES = "user.info.basic,video.list";
+const STATE_COOKIE = "tredo_tt_state";
+const STATE_TTL_MS = 10 * 60 * 1000;
+const FETCH_TIMEOUT_MS = 15000;
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers }
+  });
+}
+function safeError(message, status = 400) { return json({ error: { message } }, status); }
+function withCors(response, cors) {
+  const h = new Headers(response.headers);
+  for (const [k, v] of Object.entries(cors || {})) h.set(k, v);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers: h });
+}
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// ---------- crypto helpers ----------
+export function b64urlEncode(bytes) {
+  let s = ""; for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+export function b64urlDecode(str) {
+  const b64 = str.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (str.length % 4)) % 4);
+  const bin = atob(b64); const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function randomToken(bytes = 32) { return b64urlEncode(crypto.getRandomValues(new Uint8Array(bytes))); }
+async function sha256Hex(text) {
+  const d = await crypto.subtle.digest("SHA-256", enc.encode(text));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+async function encryptionKey(env) {
+  const raw = b64urlDecode(String(env.TIKTOK_TOKEN_ENC_KEY || "").trim());
+  if (raw.length !== 32) throw new Error("TIKTOK_TOKEN_ENC_KEY must be 32 random bytes (base64/base64url).");
+  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+export async function encryptToken(env, plaintext) {
+  const key = await encryptionKey(env);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(plaintext)));
+  return "v1." + b64urlEncode(iv) + "." + b64urlEncode(ct);
+}
+export async function decryptToken(env, stored) {
+  const [version, iv, ct] = String(stored || "").split(".");
+  if (version !== "v1" || !iv || !ct) throw new Error("Unsupported token format.");
+  const key = await encryptionKey(env);
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64urlDecode(iv) }, key, b64urlDecode(ct));
+  return dec.decode(pt);
+}
+
+// ---------- config ----------
+export function tiktokConfig(env) {
+  const scopes = String(env.TIKTOK_SCOPES || DEFAULT_SCOPES).split(",").map(s => s.trim()).filter(Boolean);
+  let encKeyOk = false;
+  try { encKeyOk = b64urlDecode(String(env.TIKTOK_TOKEN_ENC_KEY || "").trim()).length === 32; } catch { encKeyOk = false; }
+  const missing = [
+    ...(!env.TIKTOK_CLIENT_KEY ? ["TIKTOK_CLIENT_KEY"] : []),
+    ...(!env.TIKTOK_CLIENT_SECRET ? ["TIKTOK_CLIENT_SECRET"] : []),
+    ...(!env.TIKTOK_REDIRECT_URI ? ["TIKTOK_REDIRECT_URI"] : []),
+    ...(!encKeyOk ? ["TIKTOK_TOKEN_ENC_KEY"] : [])
+  ];
+  return {
+    clientKey: env.TIKTOK_CLIENT_KEY || "", clientSecret: env.TIKTOK_CLIENT_SECRET || "",
+    redirectUri: env.TIKTOK_REDIRECT_URI || "", scopes, missing, ready: missing.length === 0
+  };
+}
+
+// ---------- TikTok HTTP ----------
+async function tiktokFetch(url, init = {}) {
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  let body = null; try { body = await res.json(); } catch { body = null; }
+  return { res, body };
+}
+function tokenForm(params) {
+  return { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "cache-control": "no-cache" }, body: new URLSearchParams(params).toString() };
+}
+async function exchangeCode(cfg, code) {
+  const { res, body } = await tiktokFetch(TOKEN_URL, tokenForm({
+    client_key: cfg.clientKey, client_secret: cfg.clientSecret, code, grant_type: "authorization_code", redirect_uri: cfg.redirectUri
+  }));
+  if (!res.ok || !body || body.error || !body.access_token || !body.open_id) {
+    const err = new Error(body?.error_description || body?.error || "Token exchange failed."); err.code = body?.error || "token_exchange_failed"; throw err;
+  }
+  return body;
+}
+async function refreshTokens(cfg, refreshToken) {
+  const { res, body } = await tiktokFetch(TOKEN_URL, tokenForm({
+    client_key: cfg.clientKey, client_secret: cfg.clientSecret, grant_type: "refresh_token", refresh_token: refreshToken
+  }));
+  if (!res.ok || !body || body.error || !body.access_token) {
+    const err = new Error(body?.error_description || body?.error || "Token refresh failed."); err.code = body?.error || "refresh_failed"; throw err;
+  }
+  return body;
+}
+async function revokeToken(cfg, token) {
+  try {
+    const { res, body } = await tiktokFetch(REVOKE_URL, tokenForm({ client_key: cfg.clientKey, client_secret: cfg.clientSecret, token }));
+    return res.ok && !body?.error;
+  } catch { return false; }
+}
+export function userInfoFields(scopeList) {
+  const s = new Set(scopeList);
+  const f = [];
+  if (s.has("user.info.basic")) f.push("open_id", "union_id", "avatar_url", "display_name");
+  if (s.has("user.info.profile")) f.push("username", "bio_description", "is_verified");
+  if (s.has("user.info.stats")) f.push("follower_count", "following_count", "likes_count", "video_count");
+  return f;
+}
+async function fetchUserInfo(accessToken, scopeList) {
+  const fields = userInfoFields(scopeList);
+  if (!fields.length) return null;
+  const { res, body } = await tiktokFetch(USER_INFO_URL + "?fields=" + fields.join(","), { headers: { Authorization: "Bearer " + accessToken } });
+  if (!res.ok || (body?.error?.code && body.error.code !== "ok")) {
+    const err = new Error(body?.error?.message || "User info request failed."); err.code = body?.error?.code || "user_info_failed"; throw err;
+  }
+  return body?.data?.user || null;
+}
+async function fetchVideos(accessToken) {
+  const fields = "id,title,video_description,duration,cover_image_url,share_url,view_count,like_count,comment_count,share_count,create_time";
+  const { res, body } = await tiktokFetch(VIDEO_LIST_URL + "?fields=" + fields, {
+    method: "POST", headers: { Authorization: "Bearer " + accessToken, "content-type": "application/json" }, body: JSON.stringify({ max_count: 20 })
+  });
+  if (!res.ok || (body?.error?.code && body.error.code !== "ok")) {
+    const err = new Error(body?.error?.message || "Video list request failed."); err.code = body?.error?.code || "video_list_failed"; throw err;
+  }
+  return body?.data?.videos || [];
+}
+
+const isoIn = seconds => new Date(Date.now() + Math.max(0, Number(seconds) || 0) * 1000).toISOString();
+const intOrNull = v => (Number.isFinite(Number(v)) && v !== null && v !== undefined ? Math.max(0, Math.floor(Number(v))) : null);
+const PUBLIC_COLUMNS = "id, open_id, username, display_name, avatar_url, label, scopes, status, follower_count, following_count, likes_count, video_count, access_expires_at, refresh_expires_at, last_synced_at, last_error, connected_at, disconnected_at";
+
+// ---------- pages shown in the browser after OAuth ----------
+function page(title, message, ok, status = 200, extraHeaders = {}) {
+  const color = ok ? "#45c58b" : "#e87979";
+  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${esc(title)}</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1220;color:#e7ecf4;font-family:Tahoma,Arial,sans-serif;line-height:1.8}main{max-width:460px;margin:20px;padding:28px;border:1px solid #293750;border-radius:18px;background:#121b2c;text-align:center}h1{font-size:21px;color:${color};margin:0 0 10px}p{color:#9eacc2;margin:6px 0}small{color:#6e7f99}</style></head>
+<body><main><h1>${esc(title)}</h1><p>${esc(message)}</p><small>TREDO • يمكنك إغلاق هذه الصفحة الآن.</small></main></body></html>`;
+  return new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", ...extraHeaders } });
+}
+function readCookie(request, name) {
+  const header = request.headers.get("Cookie") || "";
+  for (const part of header.split(";")) {
+    const i = part.indexOf("="); if (i < 0) continue;
+    if (part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return "";
+}
+const clearStateCookie = `${STATE_COOKIE}=; Max-Age=0; Path=/v1/tiktok/public; HttpOnly; Secure; SameSite=Lax`;
+
+// ---------- public OAuth routes ----------
+async function handleStart(request, env) {
+  const cfg = tiktokConfig(env);
+  if (!cfg.ready || !env.TREDO_DB) return page("الربط غير جاهز", "إعدادات TikTok لم تكتمل على الخادم بعد. تواصل مع إدارة TREDO.", false, 503);
+  const token = new URL(request.url).searchParams.get("invite") || "";
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return page("رابط غير صالح", "رابط الربط غير صحيح. اطلب رابطاً جديداً من إدارة TREDO.", false, 400);
+  const invite = await env.TREDO_DB.prepare("SELECT id, expires_at, used_at, revoked_at FROM tiktok_invites WHERE token_hash = ?").bind(await sha256Hex(token)).first();
+  if (!invite || invite.used_at || invite.revoked_at || new Date(invite.expires_at).getTime() < Date.now()) {
+    return page("الرابط منتهي", "هذا الرابط استُخدم أو انتهت صلاحيته. اطلب رابطاً جديداً من إدارة TREDO.", false, 410);
+  }
+  const state = randomToken(32);
+  await env.TREDO_DB.prepare("INSERT INTO tiktok_oauth_states (state_hash, invite_id, expires_at) VALUES (?, ?, ?)")
+    .bind(await sha256Hex(state), invite.id, new Date(Date.now() + STATE_TTL_MS).toISOString()).run();
+  const authorize = AUTHORIZE_URL + "?" + new URLSearchParams({
+    client_key: cfg.clientKey, scope: cfg.scopes.join(","), response_type: "code", redirect_uri: cfg.redirectUri, state
+  }).toString();
+  return new Response(null, { status: 302, headers: {
+    Location: authorize, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+    "Set-Cookie": `${STATE_COOKIE}=${state}; Max-Age=600; Path=/v1/tiktok/public; HttpOnly; Secure; SameSite=Lax`
+  } });
+}
+
+async function handleCallback(request, env) {
+  const cfg = tiktokConfig(env);
+  const url = new URL(request.url);
+  const h = { "Set-Cookie": clearStateCookie };
+  if (!cfg.ready || !env.TREDO_DB) return page("الربط غير جاهز", "إعدادات TikTok لم تكتمل على الخادم.", false, 503, h);
+  const state = url.searchParams.get("state") || "";
+  const cookie = readCookie(request, STATE_COOKIE);
+  if (!state || !cookie || state !== cookie) return page("تعذر التحقق", "فشل التحقق الأمني من الطلب. ابدأ الربط من جديد بالرابط الأصلي.", false, 400, h);
+  const stateHash = await sha256Hex(state);
+  const claimed = await env.TREDO_DB.prepare("UPDATE tiktok_oauth_states SET used_at = CURRENT_TIMESTAMP WHERE state_hash = ? AND used_at IS NULL AND expires_at > ?")
+    .bind(stateHash, new Date().toISOString()).run();
+  if (!claimed.meta?.changes) return page("انتهت الجلسة", "انتهت صلاحية طلب الربط أو استُخدم سابقاً. ابدأ من جديد.", false, 400, h);
+  const stateRow = await env.TREDO_DB.prepare("SELECT invite_id FROM tiktok_oauth_states WHERE state_hash = ?").bind(stateHash).first();
+  const invite = stateRow ? await env.TREDO_DB.prepare("SELECT id, owner_email, label, reconnect_account_id, expires_at, used_at, revoked_at FROM tiktok_invites WHERE id = ?").bind(stateRow.invite_id).first() : null;
+  if (!invite || invite.used_at || invite.revoked_at) return page("الرابط منتهي", "رابط الربط لم يعد صالحاً.", false, 410, h);
+
+  if (url.searchParams.get("error")) {
+    return page("لم يتم الربط", "تم إلغاء الربط أو رُفضت الصلاحيات من TikTok. يمكنك المحاولة مرة أخرى بنفس الرابط.", false, 200, h);
+  }
+  const code = url.searchParams.get("code") || "";
+  if (!code) return page("تعذر الربط", "لم يصل رمز التفويض من TikTok.", false, 400, h);
+
+  let tokens;
+  try { tokens = await exchangeCode(cfg, code); }
+  catch (e) { return page("تعذر الربط", "رفض TikTok طلب التفويض (" + esc(e.code || "error") + "). حاول مرة أخرى.", false, 502, h); }
+
+  const granted = String(tokens.scope || "").split(",").map(s => s.trim()).filter(Boolean);
+  let user = null;
+  try { user = await fetchUserInfo(tokens.access_token, granted); } catch { user = null; }
+
+  const owner = invite.owner_email;
+  let accountId;
+  if (invite.reconnect_account_id) {
+    const target = await env.TREDO_DB.prepare("SELECT id, open_id FROM tiktok_accounts WHERE id = ? AND owner_email = ?").bind(invite.reconnect_account_id, owner).first();
+    if (!target || target.open_id !== tokens.open_id) {
+      await revokeToken(cfg, tokens.access_token);
+      return page("حساب مختلف", "الحساب الذي سجّلت به الدخول لا يطابق الحساب المطلوب إعادة ربطه. الرابط ما زال صالحاً، سجّل الدخول بالحساب الصحيح.", false, 409, h);
+    }
+    accountId = target.id;
+  } else {
+    const existing = await env.TREDO_DB.prepare("SELECT id FROM tiktok_accounts WHERE owner_email = ? AND open_id = ?").bind(owner, tokens.open_id).first();
+    accountId = existing?.id || crypto.randomUUID();
+  }
+
+  const accessEnc = await encryptToken(env, tokens.access_token);
+  const refreshEnc = tokens.refresh_token ? await encryptToken(env, tokens.refresh_token) : null;
+  await env.TREDO_DB.prepare(
+    "INSERT INTO tiktok_accounts (id, owner_email, open_id, union_id, username, display_name, avatar_url, label, scopes, status, follower_count, following_count, likes_count, video_count, access_token_enc, refresh_token_enc, access_expires_at, refresh_expires_at, last_synced_at, last_error, connected_at, disconnected_at) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'connected', ?, ?, ?, ?, ?, ?, ?, ?, ?, '', CURRENT_TIMESTAMP, NULL) " +
+    "ON CONFLICT(owner_email, open_id) DO UPDATE SET union_id=excluded.union_id, username=CASE WHEN excluded.username<>'' THEN excluded.username ELSE tiktok_accounts.username END, " +
+    "display_name=CASE WHEN excluded.display_name<>'' THEN excluded.display_name ELSE tiktok_accounts.display_name END, avatar_url=CASE WHEN excluded.avatar_url<>'' THEN excluded.avatar_url ELSE tiktok_accounts.avatar_url END, " +
+    "label=CASE WHEN excluded.label<>'' THEN excluded.label ELSE tiktok_accounts.label END, scopes=excluded.scopes, status='connected', " +
+    "follower_count=COALESCE(excluded.follower_count, tiktok_accounts.follower_count), following_count=COALESCE(excluded.following_count, tiktok_accounts.following_count), likes_count=COALESCE(excluded.likes_count, tiktok_accounts.likes_count), video_count=COALESCE(excluded.video_count, tiktok_accounts.video_count), " +
+    "access_token_enc=excluded.access_token_enc, refresh_token_enc=excluded.refresh_token_enc, access_expires_at=excluded.access_expires_at, refresh_expires_at=excluded.refresh_expires_at, last_synced_at=excluded.last_synced_at, last_error='', connected_at=CURRENT_TIMESTAMP, disconnected_at=NULL, updated_at=CURRENT_TIMESTAMP"
+  ).bind(
+    accountId, owner, tokens.open_id, String(user?.union_id || "").slice(0, 120), String(user?.username || "").slice(0, 120), String(user?.display_name || "").slice(0, 200),
+    String(user?.avatar_url || "").slice(0, 1000), String(invite.label || "").slice(0, 120), granted.join(","),
+    intOrNull(user?.follower_count), intOrNull(user?.following_count), intOrNull(user?.likes_count), intOrNull(user?.video_count),
+    accessEnc, refreshEnc, isoIn(tokens.expires_in), tokens.refresh_expires_in ? isoIn(tokens.refresh_expires_in) : null, user ? new Date().toISOString() : null
+  ).run();
+  await env.TREDO_DB.prepare("UPDATE tiktok_invites SET used_at = CURRENT_TIMESTAMP WHERE id = ?").bind(invite.id).run();
+  await env.TREDO_DB.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action, details_json) VALUES (?, ?, 'tiktok_account', ?, 'tiktok_connected', ?)")
+    .bind(crypto.randomUUID(), owner, accountId, JSON.stringify({ scopes: granted, reconnect: Boolean(invite.reconnect_account_id) })).run();
+  const name = user?.display_name ? " (" + user.display_name + ")" : "";
+  return page("تم ربط الحساب بنجاح ✓", "تم ربط حساب TikTok" + name + " مع TREDO عبر تسجيل الدخول الرسمي. لم يتم نشر أي شيء، ويمكنك فصل الحساب في أي وقت.", true, 200, h);
+}
+
+// ---------- admin routes ----------
+async function ensureAccessToken(env, cfg, account) {
+  const needsRefresh = !account.access_expires_at || new Date(account.access_expires_at).getTime() - Date.now() < 5 * 60 * 1000;
+  if (!needsRefresh) return decryptToken(env, account.access_token_enc);
+  if (!account.refresh_token_enc) throw Object.assign(new Error("No refresh token."), { code: "no_refresh_token", expired: true });
+  let fresh;
+  try { fresh = await refreshTokens(cfg, await decryptToken(env, account.refresh_token_enc)); }
+  catch (e) { throw Object.assign(new Error(e.message), { code: e.code || "refresh_failed", expired: true }); }
+  await env.TREDO_DB.prepare("UPDATE tiktok_accounts SET access_token_enc = ?, refresh_token_enc = COALESCE(?, refresh_token_enc), access_expires_at = ?, refresh_expires_at = COALESCE(?, refresh_expires_at), updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+    .bind(await encryptToken(env, fresh.access_token), fresh.refresh_token ? await encryptToken(env, fresh.refresh_token) : null, isoIn(fresh.expires_in), fresh.refresh_expires_in ? isoIn(fresh.refresh_expires_in) : null, account.id).run();
+  return fresh.access_token;
+}
+
+async function syncAccount(env, cfg, owner, accountId) {
+  const account = await env.TREDO_DB.prepare("SELECT id, scopes, status, access_token_enc, refresh_token_enc, access_expires_at FROM tiktok_accounts WHERE id = ? AND owner_email = ?").bind(accountId, owner).first();
+  if (!account) return { status: 404, error: "Account not found." };
+  if (account.status === "disconnected" || !account.access_token_enc) return { status: 409, error: "Account is disconnected. Reconnect it first." };
+  const scopeList = String(account.scopes || "").split(",").filter(Boolean);
+  let accessToken;
+  try { accessToken = await ensureAccessToken(env, cfg, account); }
+  catch (e) {
+    await env.TREDO_DB.prepare("UPDATE tiktok_accounts SET status = 'expired', last_error = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(String(e.code || "refresh_failed").slice(0, 120), account.id).run();
+    return { status: 401, error: "Connection expired. Reconnect this account.", expired: true };
+  }
+  const result = { profile: false, videos: 0, warnings: [] };
+  try {
+    const user = await fetchUserInfo(accessToken, scopeList);
+    if (user) {
+      await env.TREDO_DB.prepare("UPDATE tiktok_accounts SET union_id = COALESCE(NULLIF(?, ''), union_id), username = COALESCE(NULLIF(?, ''), username), display_name = COALESCE(NULLIF(?, ''), display_name), avatar_url = COALESCE(NULLIF(?, ''), avatar_url), follower_count = COALESCE(?, follower_count), following_count = COALESCE(?, following_count), likes_count = COALESCE(?, likes_count), video_count = COALESCE(?, video_count), updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .bind(String(user.union_id || ""), String(user.username || ""), String(user.display_name || ""), String(user.avatar_url || ""), intOrNull(user.follower_count), intOrNull(user.following_count), intOrNull(user.likes_count), intOrNull(user.video_count), account.id).run();
+      result.profile = true;
+    }
+  } catch (e) { result.warnings.push("profile:" + (e.code || "error")); }
+  if (scopeList.includes("video.list")) {
+    try {
+      const videos = await fetchVideos(accessToken);
+      for (const v of videos) {
+        if (!v?.id) continue;
+        await env.TREDO_DB.prepare("INSERT INTO tiktok_videos (account_id, video_id, title, description, cover_image_url, share_url, duration, view_count, like_count, comment_count, share_count, created_time, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP) " +
+          "ON CONFLICT(account_id, video_id) DO UPDATE SET title=excluded.title, description=excluded.description, cover_image_url=excluded.cover_image_url, share_url=excluded.share_url, duration=excluded.duration, view_count=excluded.view_count, like_count=excluded.like_count, comment_count=excluded.comment_count, share_count=excluded.share_count, created_time=excluded.created_time, fetched_at=CURRENT_TIMESTAMP")
+          .bind(account.id, String(v.id), String(v.title || "").slice(0, 300), String(v.video_description || "").slice(0, 2200), String(v.cover_image_url || "").slice(0, 1000), String(v.share_url || "").slice(0, 500), intOrNull(v.duration), intOrNull(v.view_count), intOrNull(v.like_count), intOrNull(v.comment_count), intOrNull(v.share_count), intOrNull(v.create_time)).run();
+      }
+      result.videos = videos.length;
+    } catch (e) { result.warnings.push("videos:" + (e.code || "error")); }
+  } else {
+    result.warnings.push("video.list scope not granted");
+  }
+  const lastError = result.warnings.length && !result.profile && !result.videos ? result.warnings.join(",").slice(0, 200) : "";
+  await env.TREDO_DB.prepare("UPDATE tiktok_accounts SET status = 'connected', last_synced_at = CURRENT_TIMESTAMP, last_error = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(lastError, account.id).run();
+  return { status: 200, result };
+}
+
+export async function handleTikTok(request, env, ctx, cors) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  if (!path.startsWith("/v1/tiktok/")) return null;
+
+  // Public OAuth routes: GET navigations only, no Access identity, no CORS.
+  if (path === "/v1/tiktok/public/start" && request.method === "GET") return handleStart(request, env);
+  if (path === "/v1/tiktok/public/callback" && request.method === "GET") return handleCallback(request, env);
+  if (path.startsWith("/v1/tiktok/public/")) return safeError("Not found.", 404);
+
+  // Admin routes
+  if (!ctx.access) return withCors(safeError("Authentication required.", 401), cors);
+  const identity = await ctx.access.getIdentity();
+  const email = (identity?.email || "").toLowerCase();
+  if (!email || email !== (env.ALLOWED_EMAIL || "").toLowerCase()) return withCors(safeError("This account is not authorized.", 403), cors);
+  const reply = (data, status = 200) => withCors(json(data, status), cors);
+  const cfg = tiktokConfig(env);
+
+  if (path === "/v1/tiktok/status" && request.method === "GET") {
+    return reply({
+      ok: true, provider: "TikTok", configured: cfg.ready, oauthReady: cfg.ready, publishingReady: false,
+      scopes: cfg.scopes, missing: cfg.missing, database: Boolean(env.TREDO_DB),
+      note: "Official Login Kit + Display API only. Publishing (Content Posting API) is not implemented."
+    });
+  }
+  if (!env.TREDO_DB) return reply({ error: { message: "TREDO database is not connected." } }, 503);
+  const db = env.TREDO_DB;
+
+  if (path === "/v1/tiktok/accounts" && request.method === "GET") {
+    const result = await db.prepare("SELECT " + PUBLIC_COLUMNS + " FROM tiktok_accounts WHERE owner_email = ? ORDER BY created_at DESC").bind(email).all();
+    return reply({ ok: true, accounts: result.results || [] });
+  }
+  if (path === "/v1/tiktok/invites" && request.method === "GET") {
+    const result = await db.prepare("SELECT id, label, reconnect_account_id, expires_at, used_at, revoked_at, created_at FROM tiktok_invites WHERE owner_email = ? ORDER BY created_at DESC LIMIT 50").bind(email).all();
+    return reply({ ok: true, invites: result.results || [] });
+  }
+  if (path === "/v1/tiktok/invites" && request.method === "POST") {
+    if (!cfg.ready) return reply({ error: { message: "TikTok is not configured on the server yet.", missing: cfg.missing } }, 503);
+    let body; try { body = await request.json(); } catch { body = {}; }
+    const label = String(body?.label || "").trim().slice(0, 120);
+    const days = Math.max(1, Math.min(30, Math.floor(Number(body?.days) || 7)));
+    let reconnectId = null;
+    if (body?.reconnect_account_id) {
+      const target = await db.prepare("SELECT id FROM tiktok_accounts WHERE id = ? AND owner_email = ?").bind(String(body.reconnect_account_id), email).first();
+      if (!target) return reply({ error: { message: "Account not found." } }, 404);
+      reconnectId = target.id;
+    }
+    const token = randomToken(32);
+    const id = crypto.randomUUID();
+    const expiresAt = new Date(Date.now() + days * 86400000).toISOString();
+    await db.prepare("INSERT INTO tiktok_invites (id, owner_email, label, token_hash, reconnect_account_id, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(id, email, label, await sha256Hex(token), reconnectId, expiresAt).run();
+    await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action, details_json) VALUES (?, ?, 'tiktok_invite', ?, 'tiktok_invite_created', ?)")
+      .bind(crypto.randomUUID(), email, id, JSON.stringify({ label, reconnect: Boolean(reconnectId) })).run();
+    // The link is shown once; only its hash is stored.
+    return reply({ ok: true, invite: { id, label, expires_at: expiresAt, reconnect_account_id: reconnectId, url: url.origin + "/v1/tiktok/public/start?invite=" + token } }, 201);
+  }
+  const inviteRevoke = path.match(/^\/v1\/tiktok\/invites\/([^/]+)\/revoke$/);
+  if (inviteRevoke && request.method === "POST") {
+    const r = await db.prepare("UPDATE tiktok_invites SET revoked_at = CURRENT_TIMESTAMP WHERE id = ? AND owner_email = ? AND used_at IS NULL AND revoked_at IS NULL").bind(inviteRevoke[1], email).run();
+    if (!r.meta?.changes) return reply({ error: { message: "Invite not found or already used." } }, 404);
+    return reply({ ok: true, id: inviteRevoke[1], revoked: true });
+  }
+
+  const videosMatch = path.match(/^\/v1\/tiktok\/accounts\/([^/]+)\/videos$/);
+  if (videosMatch && request.method === "GET") {
+    const account = await db.prepare("SELECT id FROM tiktok_accounts WHERE id = ? AND owner_email = ?").bind(videosMatch[1], email).first();
+    if (!account) return reply({ error: { message: "Account not found." } }, 404);
+    const result = await db.prepare("SELECT video_id, title, description, cover_image_url, share_url, duration, view_count, like_count, comment_count, share_count, created_time, fetched_at FROM tiktok_videos WHERE account_id = ? ORDER BY created_time DESC LIMIT 50").bind(account.id).all();
+    return reply({ ok: true, videos: result.results || [] });
+  }
+  const action = path.match(/^\/v1\/tiktok\/accounts\/([^/]+)\/(sync|disconnect|remove)$/);
+  if (action && request.method === "POST") {
+    const [, accountId, op] = action;
+    if (op === "sync") {
+      if (!cfg.ready) return reply({ error: { message: "TikTok is not configured on the server yet.", missing: cfg.missing } }, 503);
+      const out = await syncAccount(env, cfg, email, accountId);
+      if (out.error) return reply({ error: { message: out.error }, expired: Boolean(out.expired) }, out.status);
+      return reply({ ok: true, id: accountId, ...out.result });
+    }
+    const account = await db.prepare("SELECT id, status, access_token_enc FROM tiktok_accounts WHERE id = ? AND owner_email = ?").bind(accountId, email).first();
+    if (!account) return reply({ error: { message: "Account not found." } }, 404);
+    if (op === "disconnect") {
+      let revoked = false;
+      if (cfg.ready && account.access_token_enc) {
+        try { revoked = await revokeToken(cfg, await decryptToken(env, account.access_token_enc)); } catch { revoked = false; }
+      }
+      await db.prepare("UPDATE tiktok_accounts SET status = 'disconnected', access_token_enc = NULL, refresh_token_enc = NULL, access_expires_at = NULL, refresh_expires_at = NULL, disconnected_at = CURRENT_TIMESTAMP, last_error = '', updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(account.id).run();
+      await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action, details_json) VALUES (?, ?, 'tiktok_account', ?, 'tiktok_disconnected', ?)")
+        .bind(crypto.randomUUID(), email, account.id, JSON.stringify({ revoked_at_tiktok: revoked })).run();
+      return reply({ ok: true, id: account.id, status: "disconnected", revoked_at_tiktok: revoked });
+    }
+    // remove: only after disconnect, deletes the stored record and cached videos
+    if (account.status !== "disconnected") return reply({ error: { message: "Disconnect the account before removing it." } }, 409);
+    await db.prepare("DELETE FROM tiktok_videos WHERE account_id = ?").bind(account.id).run();
+    await db.prepare("DELETE FROM tiktok_accounts WHERE id = ? AND owner_email = ?").bind(account.id, email).run();
+    await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action) VALUES (?, ?, 'tiktok_account', ?, 'tiktok_removed')").bind(crypto.randomUUID(), email, account.id).run();
+    return reply({ ok: true, id: account.id, removed: true });
+  }
+  return reply({ error: { message: "Not found." } }, 404);
+}
