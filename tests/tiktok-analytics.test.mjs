@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import worker from "../worker/index.js";
 import { b64urlEncode, encryptToken, syncAllConnected } from "../worker/tiktok.js";
-import { buildAccountReport, compareAccounts, goalProgress, engagementRate, rankVideos, analyzeContent, snapshotDelta, aiContext, durationBucket, hashtagsOf } from "../worker/tiktok-analytics.js";
+import { analyzeComments, buildAccountReport, compareAccounts, goalProgress, engagementRate, rankVideos, analyzeContent, snapshotDelta, aiContext, durationBucket, hashtagsOf } from "../worker/tiktok-analytics.js";
 
 const NOW = new Date("2026-12-02T12:00:00Z");
 const d = days => Math.floor((NOW.getTime() - days * 86400000) / 1000);
@@ -105,7 +105,7 @@ test("AI context contains only real numbers, states unavailable data and the API
   const videos = [mk("a", 1, 1000, 100, 10, 5, 20, "ذهب #gold"), mk("b", 2, 800, 40, 4, 1, 20, "#gold")];
   const r = buildAccountReport({ account: acct("hamza"), videos, snapshots: [], now: NOW });
   const text = aiContext({ period: "weekly", reports: [r], comparison: compareAccounts([r]) }, []);
-  assert.match(text, /hamza/); assert.match(text, /المتابعون: غير متاح/); assert.match(text, /1800/); assert.match(text, /غير متاحة عبر TikTok API/);
+  assert.match(text, /hamza/); assert.match(text, /المتابعون: غير متاح/); assert.match(text, /1800/); assert.match(text, /لا يعطي نصوص التعليقات/);
 });
 
 // ---------- integration through the Worker with real SQL ----------
@@ -113,7 +113,7 @@ const ORIGIN = "https://gw.example", GH = "https://aalalsawd-oss.github.io";
 function makeDb() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("CREATE TABLE activity_log (id TEXT PRIMARY KEY, owner_email TEXT, entity_type TEXT, entity_id TEXT, action TEXT, details_json TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
-  for (const f of ["0004_tiktok_oauth.sql", "0005_tiktok_analytics.sql"]) sqlite.exec(readFileSync(new URL("../worker/migrations/" + f, import.meta.url), "utf8"));
+  for (const f of ["0004_tiktok_oauth.sql", "0005_tiktok_analytics.sql", "0006_tiktok_comments.sql"]) sqlite.exec(readFileSync(new URL("../worker/migrations/" + f, import.meta.url), "utf8"));
   return { sqlite, prepare(sql) { let a = []; const st = { bind(...x) { a = x; return st; }, async first() { return sqlite.prepare(sql).get(...a) ?? null; }, async all() { return { results: sqlite.prepare(sql).all(...a) }; }, async run() { const r = sqlite.prepare(sql).run(...a); return { meta: { changes: Number(r.changes) } }; } }; return st; } };
 }
 const KEY = b64urlEncode(crypto.getRandomValues(new Uint8Array(32)));
@@ -204,4 +204,36 @@ test("cron sync is throttled: recently synced accounts are skipped, stale ones a
   const real = globalThis.fetch; let videoCalls = 0;
   globalThis.fetch = async url => { const u = String(url); if (u.includes("/video/list/")) videoCalls++; return new Response(JSON.stringify(u.includes("/user/info/") ? { data: { user: { open_id: "x" } } } : { data: { videos: [], has_more: false } }), { status: 200, headers: { "content-type": "application/json" } }); };
   try { const out = await syncAllConnected(e); assert.equal(out.synced, 1); assert.equal(videoCalls, 1); } finally { globalThis.fetch = real; }
+});
+
+test("comment analysis: repeated questions, sentiment, topics, ideas; honest about size/source", () => {
+  const cs = ["شلون ابدي بالتداول؟", "شلون ابدي بالتداول", "شنو افضل منصة؟", "ممتاز يعطيك العافية", "نصاب وكذاب", "شكراً مفيد جداً", "الذهب نازل اليوم", "الذهب صاعد", "وين الرابط", "ما شاء الله 🔥"];
+  const a = analyzeComments(cs);
+  assert.equal(a.total, 10); assert.equal(a.enough_data, false); assert.match(a.note, /ليست|لم تأتِ من TikTok/);
+  assert.equal(a.questions[0].count, 2); assert.match(a.questions[0].text, /شلون ابدي/);
+  assert.equal(a.sentiment.negative, 1); assert.ok(a.sentiment.positive >= 3);
+  assert.ok(a.topics.some(t => t.word === "الذهب" && t.count === 2));
+  assert.ok(a.ideas[0].startsWith("فيديو يجاوب")); assert.equal(a.needs_attention.length, 1);
+  assert.equal(analyzeComments([]).total, 0);
+});
+
+test("comment import route: dedupes, limits, isolates by account/owner, feeds AI context, can be cleared", async () => {
+  const db = makeDb(), e = env(db);
+  seed(db, "acc1", "o1", [mk("a", 1, 100, 1, 0, 0)]);
+  db.sqlite.prepare("INSERT INTO tiktok_accounts (id, owner_email, open_id, display_name, scopes, status) VALUES ('other','someone@else.com','o9','x','', 'connected')").run();
+  assert.equal((await call("/v1/tiktok/comments/import", e, { method: "POST", body: { account_id: "acc1", text: "" } })).status, 400);
+  assert.equal((await call("/v1/tiktok/comments/import", e, { method: "POST", body: { account_id: "other", text: "hello there" } })).status, 404);
+  const r1 = await (await call("/v1/tiktok/comments/import", e, { method: "POST", body: { account_id: "acc1", text: "شلون ابدي؟\nشلون ابدي؟\nممتاز\nنصاب" } })).json();
+  assert.equal(r1.received, 4); assert.equal(r1.added, 3); assert.equal(r1.duplicates, 1);
+  const again = await (await call("/v1/tiktok/comments/import", e, { method: "POST", body: { account_id: "acc1", text: "ممتاز\nجديد تماماً" } })).json();
+  assert.equal(again.added, 1);
+  const an = await (await call("/v1/tiktok/comments/analysis?account_id=acc1", e)).json();
+  assert.equal(an.source, "manual_import"); assert.equal(an.analysis.total, 4);
+  assert.equal((await call("/v1/tiktok/comments/analysis?account_id=other", e)).status, 404);
+  const ai = await (await call("/v1/tiktok/ai-context", e)).json();
+  assert.match(ai.text, /تعليقات مستوردة يدوياً/); assert.match(ai.text, /ليست من TikTok API/);
+  const cleared = await (await call("/v1/tiktok/comments/clear", e, { method: "POST", body: { account_id: "acc1" } })).json();
+  assert.equal(cleared.deleted, 4);
+  assert.equal((await (await call("/v1/tiktok/comments/analysis?account_id=acc1", e)).json()).analysis.total, 0);
+  assert.equal((await call("/v1/tiktok/comments/import", e, { method: "POST", body: { account_id: "acc1", text: "x" } })).status, 400); // too short
 });

@@ -55,6 +55,17 @@ form.inline{display:flex;gap:8px;flex-wrap:wrap;align-items:end}form.inline labe
 <section class="card" id="overview-card"><h2>نظرة عامة على كل الحسابات</h2><div id="overview" class="muted">جاري التحميل…</div></section>
 <section class="card" id="compare-card"><h2>مقارنة الحسابات وترتيبها</h2><div id="compare" class="muted"></div></section>
 <section class="card"><h2>تقرير مستقل لكل حساب</h2><div id="reports" class="muted"></div></section>
+<section class="card noprint" id="comments-card">
+  <h2>تعليقات الجمهور (استيراد يدوي)</h2>
+  <div class="hint">TikTok API الرسمي لا يعطي نصوص التعليقات، لذلك تنسخها أنت من التطبيق (سطر لكل تعليق) أو ترفع ملفاً نصياً، ويحللها النظام: الأسئلة المتكررة، المواضيع، المشاعر، وأفكار المحتوى. المستورد يُعلَّم دائماً بأنه ليس من TikTok API.</div>
+  <form class="inline" id="c-form" style="margin-top:8px">
+    <label>الحساب<select id="c-account" required></select></label>
+    <label>ملف نصي (اختياري)<input type="file" id="c-file" accept=".txt,.csv,text/plain"></label>
+  </form>
+  <textarea id="c-text" rows="6" style="width:100%;margin-top:8px;font:inherit;font-size:14px;border-radius:10px;border:1px solid var(--line);background:#0b1423;color:var(--ink);padding:9px" placeholder="الصق التعليقات هنا، تعليق بكل سطر (حتى 500 تعليق بالمرة الواحدة)"></textarea>
+  <div class="row" style="margin-top:8px"><button class="primary" id="c-import">استيراد وتحليل</button><button id="c-analyze">تحليل المحفوظ</button><button class="danger" id="c-clear" style="border-color:#6b3a3a;color:#f3a1a1">حذف تعليقات هذا الحساب</button><span class="hint" id="c-note"></span></div>
+  <div id="c-result" style="margin-top:10px"></div>
+</section>
 <section class="card noprint">
   <h2>الأهداف ومؤشرات الأداء</h2>
   <div class="hint">هدف لكل حساب. أهداف الأرقام (متابعين، مشاهدات…) تعني الزيادة المطلوبة خلال الفترة ومحسوبة من اللقطات اليومية. أهداف «يدوي» (زيارات أو أعضاء القناة) لا مصدر لها في TikTok فتُحدَّث يدوياً.</div>
@@ -173,6 +184,7 @@ function renderReports(){
 function renderGoals(){
   const rs=data.reports;
   $('g-account').innerHTML=rs.map(r=>'<option value="'+esc(r.account.id)+'">'+esc(r.account.name)+'</option>').join('');
+  const cprev=$('c-account').value;$('c-account').innerHTML=$('g-account').innerHTML;if(cprev)$('c-account').value=cprev;
   $('g-metric').innerHTML=Object.keys(goalMetrics).map(k=>'<option value="'+esc(k)+'">'+esc(goalMetrics[k])+'</option>').join('');
   $('g-cur-wrap').hidden=$('g-metric').value!=='manual';
   const nameOf=id=>{const r=rs.find(x=>x.account.id===id);return r?r.account.name:''};
@@ -218,6 +230,30 @@ document.addEventListener('click',async e=>{
     if(sv){const inp=document.querySelector('[data-gcur="'+CSS.escape(sv.dataset.gsave)+'"]');if(!inp||inp.value==='')return;await api('/v1/tiktok/goals/'+encodeURIComponent(sv.dataset.gsave)+'/update',true,{current_value:Number(inp.value)});await load()}
   }catch(err){say(err.message,'badd')}
 });
+
+/* ---- imported comments ---- */
+function renderComments(a){
+  const box=$('c-result');
+  if(!a||!a.total){box.innerHTML='<div class="empty">'+esc((a&&a.note)||'لا توجد تعليقات.')+'</div>';return}
+  const s=a.sentiment;
+  box.innerHTML='<div class="notice">'+esc(a.note)+'</div><div class="kpis"><div class="kpi"><b>'+n(a.total)+'</b><span>تعليق محلَّل</span></div><div class="kpi"><b class="ok">'+pc(s.positive_pct)+'</b><span>إيجابي</span></div><div class="kpi"><b class="bad">'+pc(s.negative_pct)+'</b><span>سلبي</span></div><div class="kpi"><b>'+pc(s.neutral_pct)+'</b><span>محايد</span></div><div class="kpi"><b>'+pc(a.question_ratio)+'</b><span>أسئلة</span></div></div>'+
+  '<div class="grid2"><div><h3>الأسئلة المتكررة</h3>'+(a.questions.length?'<ul class="tight">'+a.questions.map(q=>'<li>'+esc(q.text)+(q.count>1?' <span class="pill">×'+q.count+'</span>':'')+'</li>').join('')+'</ul>':'<div class="hint">لا أسئلة.</div>')+'</div><div><h3>أكثر المواضيع ذكراً</h3>'+(a.topics.length?'<div class="row">'+a.topics.map(t=>'<span class="pill">'+esc(t.word)+' • '+t.count+'</span>').join('')+'</div>':'<div class="hint">—</div>')+'<h3>أفكار محتوى من الجمهور</h3>'+list(a.ideas)+'</div></div>'+
+  (a.needs_attention.length?'<h3>تعليقات سلبية تحتاج انتباهاً (للمراجعة البشرية)</h3>'+list(a.needs_attention):'');
+}
+async function analyzeComments(){
+  const id=$('c-account').value;if(!id)return;
+  try{const r=await api('/v1/tiktok/comments/analysis?account_id='+encodeURIComponent(id));renderComments(r.analysis)}catch(e){$('c-result').innerHTML='<div class="notice badd">'+esc(e.message)+'</div>'}
+}
+$('c-file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;if(f.size>400000){$('c-note').textContent='الملف كبير (أقصاه 400KB).';return}const rd=new FileReader();rd.onload=()=>{$('c-text').value=String(rd.result||'');$('c-note').textContent='تم تحميل الملف، اضغط استيراد.'};rd.readAsText(f)});
+$('c-import').addEventListener('click',async()=>{
+  const id=$('c-account').value,text=$('c-text').value.trim();if(!id||!text){$('c-note').textContent='اختر الحساب والصق التعليقات.';return}
+  const b=$('c-import');b.disabled=true;
+  try{const r=await api('/v1/tiktok/comments/import',true,{account_id:id,text});$('c-note').textContent='تم: '+r.added+' جديد'+(r.duplicates?' • '+r.duplicates+' مكرر تجاهلناه':'');$('c-text').value='';await analyzeComments()}
+  catch(e){$('c-note').textContent=e.message}finally{b.disabled=false}
+});
+$('c-analyze').addEventListener('click',analyzeComments);
+$('c-account').addEventListener('change',analyzeComments);
+$('c-clear').addEventListener('click',async()=>{const id=$('c-account').value;if(!id||!confirm('حذف كل التعليقات المستوردة لهذا الحساب نهائياً؟'))return;try{const r=await api('/v1/tiktok/comments/clear',true,{account_id:id});$('c-note').textContent='حُذف '+r.deleted+' تعليق.';await analyzeComments()}catch(e){$('c-note').textContent=e.message}});
 load();
 })();
 </script>

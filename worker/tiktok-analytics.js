@@ -212,7 +212,7 @@ function audienceProxy(videos) {
   return {
     comments_text_available: false,
     note: "TikTok API الرسمي (Login Kit + Display API) لا يوفّر نصوص التعليقات ولا ديموغرافيا الجمهور، لذلك لا يمكن تصنيف المشاعر ولا استخراج الأسئلة المتكررة منها ولم نُنشئ أي بيانات بديلة. المتاح فعلياً هو عدد التعليقات لكل فيديو.",
-    alternative: "لتحليل الأسئلة: الصق تعليقات فيديو معيّن في مساعد TREDO أو في وكيل «باحث الجمهور»، أو استورد تصدير التعليقات يدوياً. النظام سيحللها بدون ادّعاء أنها جاءت من TikTok API.",
+    alternative: "لتحليل الأسئلة والمشاعر: استورد التعليقات يدوياً من قسم «تعليقات الجمهور (استيراد يدوي)» أسفل هذه الصفحة. يُحلَّل المستورد فقط ويُذكر دائماً أنه ليس من TikTok API.",
     most_discussed_videos: rows
   };
 }
@@ -333,6 +333,49 @@ export function aiContext(overview, goals = []) {
   const cmp = overview.comparison;
   if (cmp.ranking.length > 1) lines.push("", "ترتيب الحسابات (مركّب): " + cmp.ranking.map(r => r.rank + ") " + r.name + " " + r.score).join(" ؛ ") + " | الأكثر نشاطاً: " + (cmp.ranking.find(r => r.id === cmp.most_active)?.name || "—"));
   if (goals.length) lines.push("", "الأهداف: " + goals.map(g => (g.label || g.metric_label) + " [" + g.period + "] " + (g.current ?? "—") + "/" + g.target + " (" + (g.progress_pct ?? "—") + "%)").join(" ؛ "));
-  lines.push("", "قيد: نصوص التعليقات وديموغرافيا الجمهور غير متاحة عبر TikTok API الرسمي ولا يجوز ادّعاء تحليلها.");
+  lines.push("", "قيد: TikTok API الرسمي لا يعطي نصوص التعليقات ولا ديموغرافيا الجمهور. أي تعليقات تظهر أدناه هي مستوردة يدوياً من صاحب الحساب ويجب ذكر ذلك عند تحليلها.");
   return lines.join("\n");
+}
+
+// ---------- audience comments (manually imported; TikTok API does not provide comment text) ----------
+const STOP = new Set(("في من على الى إلى عن مع هذا هذه هاي هذي هذا ذلك التي الذي كل بس بعد قبل او أو ثم لكن بل ما مو لا لم لن هو هي هم انت انتم انا نحن شو شنو ايش وين ليش شلون كم هل اكو ماكو الي اللي لي لك له لها لهم يا اي ان أن إن كان كانت يكون تكون عند عدنا عندي مال مالت the and for you your are was this that with have from what how why where when can not but its it's".split(/\s+/)));
+const POS = ["حلو", "ممتاز", "رائع", "شكرا", "شكراً", "مشكور", "يعطيك", "عاش", "تسلم", "مفيد", "كفو", "احسنت", "أحسنت", "جميل", "وفقك", "بارك", "استفدت", "ما شاء الله", "ماشاء الله", "👍", "❤", "🔥", "😍", "great", "thanks", "good"];
+const NEG = ["نصاب", "نصب", "احتيال", "كذب", "كذاب", "سيء", "زبالة", "خسرت", "خسارة", "غلط", "فاشل", "سرقة", "تضليل", "ما ينفع", "ما يفيد", "مو صحيح", "وهم", "😡", "👎", "🤬", "scam", "fake", "fraud"];
+const QWORDS = /^(شلون|شنو|ليش|وين|منو|كم|هل|اكو|شكد|متى|ايش|إيش|كيف|لماذا|ماذا|أين|how|what|why|where|when|can|do|is|are)(?=\s|$|[؟?!.,،])/i;
+export const COMMENT_LIMITS = { perImport: 500, maxChars: 600, perAccount: 2000 };
+
+export function normalizeComment(s) { return String(s || "").normalize("NFKC").replace(/[ً-ٰٟـ]/g, "").replace(/\s+/g, " ").trim(); }
+const isQuestion = t => /[؟?]/.test(t) || QWORDS.test(t);
+const tokens = t => (t.toLowerCase().match(/[\p{L}\p{N}_#]{3,}/gu) || []).filter(w => !STOP.has(w) && !/^\d+$/.test(w));
+const hits = (t, list) => list.some(w => t.toLowerCase().includes(w));
+
+export function analyzeComments(rawComments) {
+  const comments = rawComments.map(normalizeComment).filter(Boolean);
+  const total = comments.length;
+  if (!total) return { total: 0, enough_data: false, note: "لا توجد تعليقات مستوردة لهذا الحساب بعد. ألصق التعليقات (سطر لكل تعليق) أو ارفع ملف نصي.", questions: [], topics: [], sentiment: null, ideas: [], needs_attention: [] };
+  const qMap = new Map(), topicMap = new Map();
+  const sentiment = { positive: 0, negative: 0, neutral: 0, mixed: 0 };
+  const attention = [];
+  for (const c of comments) {
+    if (isQuestion(c)) { const key = c.replace(/[؟?!.،,]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase(); const cur = qMap.get(key) || { text: c, count: 0 }; cur.count++; qMap.set(key, cur); }
+    for (const w of new Set(tokens(c))) topicMap.set(w, (topicMap.get(w) || 0) + 1);
+    const p = hits(c, POS), n = hits(c, NEG);
+    sentiment[p && n ? "mixed" : p ? "positive" : n ? "negative" : "neutral"]++;
+    if (n && attention.length < 10) attention.push(c.slice(0, 200));
+  }
+  const questions = [...qMap.values()].sort((a, b) => b.count - a.count).slice(0, 15).map(q => ({ text: q.text.slice(0, 200), count: q.count }));
+  const topics = [...topicMap.entries()].filter(([, n]) => n >= 2 || total < 20).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([word, count]) => ({ word, count, pct: round(pct(count, total), 1) }));
+  const sp = k => round(pct(sentiment[k], total), 1);
+  const ideas = [
+    ...questions.slice(0, 5).map(q => "فيديو يجاوب مباشرة: «" + q.text.slice(0, 90) + "»" + (q.count > 1 ? " (تكرر " + q.count + " مرات)" : "")),
+    ...topics.slice(0, 3).map(t => "محتوى يشرح «" + t.word + "» (ذُكر في " + t.pct + "% من التعليقات)")
+  ];
+  if (sentiment.negative / total >= 0.15) ideas.push("فيديو يعالج الشكوك والاعتراضات المتكررة بصدق (جزء ملحوظ من التعليقات سلبي).");
+  return {
+    total, enough_data: total >= 30,
+    note: (total < 30 ? "العينة صغيرة (أقل من 30 تعليقاً)، النتائج أولية. " : "") + "تصنيف المشاعر تقريبي بقاموس كلمات عربية/إنكليزية ولا يفهم السخرية؛ التعليقات مستوردة يدوياً ولم تأتِ من TikTok API.",
+    questions, question_ratio: round(pct(questions.reduce((s, q) => s + q.count, 0), total), 1), topics,
+    sentiment: { ...sentiment, positive_pct: sp("positive"), negative_pct: sp("negative"), neutral_pct: sp("neutral"), mixed_pct: sp("mixed") },
+    ideas, needs_attention: attention
+  };
 }

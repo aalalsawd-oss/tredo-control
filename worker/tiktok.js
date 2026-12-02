@@ -15,7 +15,7 @@
 //    GET  /v1/tiktok/status | /accounts | /invites | /accounts/:id/videos
 //    POST /v1/tiktok/invites | /invites/:id/revoke | /accounts/:id/{sync,disconnect,remove}
 
-import { buildAccountReport, compareAccounts, goalProgress, aiContext, PERIODS, GOAL_METRICS } from "./tiktok-analytics.js";
+import { buildAccountReport, compareAccounts, goalProgress, aiContext, analyzeComments, normalizeComment, COMMENT_LIMITS, PERIODS, GOAL_METRICS } from "./tiktok-analytics.js";
 
 const TOKEN_URL = "https://open.tiktokapis.com/v2/oauth/token/";
 const REVOKE_URL = "https://open.tiktokapis.com/v2/oauth/revoke/";
@@ -451,12 +451,50 @@ export async function handleTikTok(request, env, ctx, cors) {
     return reply({ ok: true, id: inviteRevoke[1], revoked: true });
   }
 
+  // ---------- manually imported audience comments (TikTok API gives no comment text) ----------
+  if (path === "/v1/tiktok/comments/import" && request.method === "POST") {
+    let body; try { body = await request.json(); } catch { body = {}; }
+    const account = await db.prepare("SELECT id FROM tiktok_accounts WHERE id = ? AND owner_email = ?").bind(String(body?.account_id || ""), email).first();
+    if (!account) return reply({ error: { message: "Account not found." } }, 404);
+    const incoming = (Array.isArray(body?.comments) ? body.comments : String(body?.text || "").split(/\r?\n/)).map(c => normalizeComment(c).slice(0, COMMENT_LIMITS.maxChars)).filter(c => c.length >= 2).slice(0, COMMENT_LIMITS.perImport);
+    if (!incoming.length) return reply({ error: { message: "No comments found. Paste one comment per line." } }, 400);
+    const videoRef = String(body?.video_ref || "").slice(0, 200);
+    let added = 0;
+    for (const text of incoming) {
+      const r = await db.prepare("INSERT OR IGNORE INTO tiktok_imported_comments (account_id, text_hash, owner_email, video_ref, text) VALUES (?, ?, ?, ?, ?)").bind(account.id, (await sha256Hex(text.toLowerCase())).slice(0, 32), email, videoRef, text).run();
+      added += r.meta?.changes ? 1 : 0;
+    }
+    await db.prepare("DELETE FROM tiktok_imported_comments WHERE account_id = ? AND rowid NOT IN (SELECT rowid FROM tiktok_imported_comments WHERE account_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)").bind(account.id, account.id, COMMENT_LIMITS.perAccount).run();
+    return reply({ ok: true, received: incoming.length, added, duplicates: incoming.length - added }, 201);
+  }
+  if (path === "/v1/tiktok/comments/analysis" && request.method === "GET") {
+    const accountId = url.searchParams.get("account_id") || "";
+    const account = await db.prepare("SELECT id FROM tiktok_accounts WHERE id = ? AND owner_email = ?").bind(accountId, email).first();
+    if (!account) return reply({ error: { message: "Account not found." } }, 404);
+    const rows = (await db.prepare("SELECT text FROM tiktok_imported_comments WHERE account_id = ? ORDER BY created_at DESC LIMIT ?").bind(account.id, COMMENT_LIMITS.perAccount).all()).results || [];
+    return reply({ ok: true, source: "manual_import", analysis: analyzeComments(rows.map(r => r.text)) });
+  }
+  if (path === "/v1/tiktok/comments/clear" && request.method === "POST") {
+    let body; try { body = await request.json(); } catch { body = {}; }
+    const account = await db.prepare("SELECT id FROM tiktok_accounts WHERE id = ? AND owner_email = ?").bind(String(body?.account_id || ""), email).first();
+    if (!account) return reply({ error: { message: "Account not found." } }, 404);
+    const r = await db.prepare("DELETE FROM tiktok_imported_comments WHERE account_id = ?").bind(account.id).run();
+    return reply({ ok: true, deleted: r.meta?.changes ?? 0 });
+  }
+
   // ---------- analytics ----------
   const period = PERIODS.includes(url.searchParams.get("period")) ? url.searchParams.get("period") : "weekly";
   if (path === "/v1/tiktok/analytics" && request.method === "GET") return reply(await buildOverview(db, email, period));
   if (path === "/v1/tiktok/ai-context" && request.method === "GET") {
     const overview = await buildOverview(db, email, period);
-    return reply({ ok: true, period, accounts: overview.reports.length, text: overview.reports.length ? aiContext(overview, overview.goals).slice(0, 9000) : "لا توجد حسابات TikTok مرتبطة بعد، لذلك لا توجد بيانات TikTok لتحليلها." });
+    let commentText = "";
+    for (const r of overview.reports) {
+      const rows = (await db.prepare("SELECT text FROM tiktok_imported_comments WHERE account_id = ? ORDER BY created_at DESC LIMIT 400").bind(r.account.id).all()).results || [];
+      if (!rows.length) continue;
+      const a = analyzeComments(rows.map(x => x.text));
+      commentText += "\nتعليقات مستوردة يدوياً لحساب " + r.account.name + " (" + a.total + " تعليق، ليست من TikTok API): مشاعر موجب " + a.sentiment.positive_pct + "% / سلبي " + a.sentiment.negative_pct + "% | أسئلة متكررة: " + a.questions.slice(0, 5).map(q => "«" + q.text.slice(0, 70) + "»×" + q.count).join(" ؛ ") + " | مواضيع: " + a.topics.slice(0, 8).map(t => t.word + "(" + t.count + ")").join("، ") + " | أمثلة: " + rows.slice(0, 12).map(x => "«" + x.text.slice(0, 90) + "»").join(" ");
+    }
+    return reply({ ok: true, period, accounts: overview.reports.length, text: overview.reports.length ? (aiContext(overview, overview.goals) + commentText).slice(0, 9000) : "لا توجد حسابات TikTok مرتبطة بعد، لذلك لا توجد بيانات TikTok لتحليلها." });
   }
   const reportMatch = path.match(/^\/v1\/tiktok\/accounts\/([^/]+)\/report$/);
   if (reportMatch && request.method === "GET") {
