@@ -168,11 +168,11 @@ export default {
       }
       if (studioUrl.pathname === "/v1/studio/settings" && request.method === "POST") {
         let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
-        const allowed = ["brand", "lessons", "ai_model", "approval_queue", "social_config"];
+        const allowed = ["brand", "lessons", "ai_model", "approval_queue", "social_config", "assistant_chat"];
         const entries = Object.entries(body || {}).filter(([key, value]) => allowed.includes(key) && typeof value === "string");
         if (!entries.length) return withCors(safeError("No supported settings supplied.", 400), cors);
         for (const [key, value] of entries) {
-          await db.prepare("INSERT INTO workspace_settings (owner_email, setting_key, value_text, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(owner_email, setting_key) DO UPDATE SET value_text=excluded.value_text, updated_at=CURRENT_TIMESTAMP").bind(owner, key, value.slice(0, key === "approval_queue" ? 240000 : key === "social_config" ? 12000 : 60000)).run();
+          await db.prepare("INSERT INTO workspace_settings (owner_email, setting_key, value_text, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(owner_email, setting_key) DO UPDATE SET value_text=excluded.value_text, updated_at=CURRENT_TIMESTAMP").bind(owner, key, value.slice(0, key === "approval_queue" ? 240000 : key === "social_config" ? 12000 : key === "assistant_chat" ? 30000 : 60000)).run();
         }
         return withCors(json({ ok: true, saved: entries.map(([key]) => key) }), cors);
       }
