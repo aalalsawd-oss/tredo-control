@@ -1,0 +1,60 @@
+// Lightweight tests for Worker approval guards. Run: node --test tests/
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../worker/index.js";
+
+// Minimal fake D1: returns the configured post for SELECT ... FROM posts, records writes.
+function fakeDb(postStatus) {
+  const writes = [];
+  return {
+    writes,
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async first() { return /FROM posts/i.test(sql) ? (postStatus ? { id: "p1", status: postStatus } : null) : null; },
+        async all() { return { results: [] }; },
+        async run() { writes.push(sql); return { meta: { changes: 1 } }; }
+      };
+    }
+  };
+}
+const env = (db) => ({ ALLOWED_EMAIL: "owner@example.com", TREDO_DB: db });
+const ctx = { access: { getIdentity: async () => ({ email: "owner@example.com" }) } };
+const call = (path, db, method = "POST") =>
+  worker.fetch(new Request("https://gw.example" + path, { method, body: method === "POST" ? "{}" : undefined }), env(db), ctx);
+
+test("pending post cannot be marked published (needs approval first)", async () => {
+  const db = fakeDb("pending_approval");
+  const res = await call("/v1/studio/posts/p1/published", db);
+  assert.equal(res.status, 409);
+  assert.equal(db.writes.filter((q) => /UPDATE posts/i.test(q)).length, 0);
+});
+test("rejected post cannot be marked published", async () => {
+  const res = await call("/v1/studio/posts/p1/published", fakeDb("rejected"));
+  assert.equal(res.status, 409);
+});
+test("approved (scheduled) post can be marked published", async () => {
+  const db = fakeDb("scheduled");
+  const res = await call("/v1/studio/posts/p1/published", db);
+  assert.equal(res.status, 200);
+  assert.equal(db.writes.filter((q) => /UPDATE posts/i.test(q)).length, 1);
+});
+test("only pending posts can be approved", async () => {
+  assert.equal((await call("/v1/studio/posts/p1/approve", fakeDb("published"))).status, 409);
+  assert.equal((await call("/v1/studio/posts/p1/approve", fakeDb("pending_approval"))).status, 200);
+});
+test("unauthorized email is rejected", async () => {
+  const res = await worker.fetch(new Request("https://gw.example/v1/studio/posts", { method: "GET" }), env(fakeDb("scheduled")),
+    { access: { getIdentity: async () => ({ email: "intruder@example.com" }) } });
+  assert.equal(res.status, 403);
+});
+
+test("CORS preflight allows PATCH and DELETE for the studio", async () => {
+  const res = await worker.fetch(new Request("https://gw.example/v1/studio/posts/p1", {
+    method: "OPTIONS",
+    headers: { Origin: "https://feature-content-studio.tredo-control-preview.pages.dev", "Access-Control-Request-Method": "PATCH" }
+  }), env(fakeDb("scheduled")), ctx);
+  const methods = res.headers.get("Access-Control-Allow-Methods") || "";
+  assert.match(methods, /PATCH/);
+  assert.match(methods, /DELETE/);
+});

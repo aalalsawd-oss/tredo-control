@@ -1,0 +1,82 @@
+name: Validate TREDO Control
+
+on:
+  push:
+    branches: [feature/content-studio]
+  pull_request:
+    branches: [main]
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate D1 migration schema
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          from pathlib import Path
+
+          db = sqlite3.connect(":memory:")
+          db.executescript(Path("worker/migrations/0002_workspace_data.sql").read_text(encoding="utf-8"))
+          db.executescript(Path("worker/migrations/0003_social_conversations.sql").read_text(encoding="utf-8"))
+          expected = {"leads", "metrics", "workspace_settings", "agent_runs", "upload_records", "social_connections", "conversation_messages", "lead_sources"}
+          actual = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          missing = expected - actual
+          if missing:
+              raise SystemExit(f"Missing migration tables: {sorted(missing)}")
+          print(f"Validated {len(expected)} D1 tables and migration SQL.")
+          PY
+      - name: Check Worker JavaScript syntax
+        run: node --check worker/index.js
+      - name: Run Worker guard tests
+        run: node --test tests/worker-guards.test.mjs
+      - name: Check inline JavaScript in HTML
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          class Scripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.active = False
+                  self.parts = []
+                  self.current = []
+
+              def handle_starttag(self, tag, attrs):
+                  if tag == "script":
+                      attrs = dict(attrs)
+                      script_type = (attrs.get("type") or "").lower().split(";")[0].strip()
+                      is_javascript = script_type in ("", "text/javascript", "application/javascript", "module")
+                      self.active = not attrs.get("src") and is_javascript
+                      self.current = []
+
+              def handle_data(self, data):
+                  if self.active:
+                      self.current.append(data)
+
+              def handle_endtag(self, tag):
+                  if tag == "script" and self.active:
+                      self.parts.append("".join(self.current))
+                      self.active = False
+
+          for filename in ("index.html", "content-manager.html"):
+              path = Path(filename)
+              if not path.exists():
+                  continue
+              parser = Scripts()
+              parser.feed(path.read_text(encoding="utf-8"))
+              for number, script in enumerate(parser.parts, 1):
+                  if script.strip():
+                      target = Path("/tmp") / f"{path.stem}-{number}.js"
+                      target.write_text(script, encoding="utf-8")
+                      print(f"Checking {target}")
+                      import subprocess
+                      subprocess.run(["node", "--check", str(target)], check=True)
+          PY

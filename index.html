@@ -305,6 +305,8 @@ button:disabled{filter:saturate(.55)}
     <button role="tab" data-tab="numbers" aria-selected="false">الأرقام</button>
     <button role="tab" data-tab="brand" aria-selected="false">الهوية</button>
     <button role="tab" data-tab="settings" aria-selected="false">الإعدادات</button>
+    <button role="tab" data-tab="content" aria-selected="false">استوديو المحتوى</button>
+    <button role="tab" data-tab="social" aria-selected="false">التواصل والتحليلات</button>
   </nav>
 </div></header>
 
@@ -396,6 +398,21 @@ button:disabled{filter:saturate(.55)}
     <label>شنو سأل بالضبط<textarea id="lQ" style="min-height:70px"></textarea></label>
     <div class="row"><button class="btn main" id="lAdd">سجّل</button><button class="btn" id="lBulk">الصق رسائل كثيرة واستخرج العملاء</button><span class="note" id="lNote"></span></div>
   </div>
+  <div class="grid" style="margin-top:14px" id="leadStats">
+    <div class="tile"><div class="k">كل العملاء</div><div class="v" id="leadTotal">0</div></div>
+    <div class="tile"><div class="k">عملاء جدد</div><div class="v" id="leadNew">0</div></div>
+    <div class="tile"><div class="k">مشتركين</div><div class="v" id="leadSubscribed">0</div></div>
+    <div class="tile"><div class="k">بانتظار المتابعة</div><div class="v" id="leadFollowup">0</div></div>
+  </div>
+  <div class="box" style="margin-top:12px">
+    <div class="grid">
+      <label>بحث بالاسم أو السؤال<input id="leadSearch" type="search" placeholder="اكتب اسم أو كلمة من السؤال…"></label>
+      <label>تصفية حسب المنصة<select id="leadFilterChannel"><option value="">كل المنصات</option><option>تيك توك تعليق</option><option>تيك توك خاص</option><option>تليكرام</option><option>إنستغرام</option><option>الموقع</option></select></label>
+      <label>تصفية حسب المنتج<select id="leadFilterProduct"><option value="">كل المنتجات</option><option>الدورات</option><option>قناة المحللين</option><option>قناة Swing</option><option>بوتات AI</option><option>شعيوطة</option><option>ناسخ تريدو</option><option>غير محدد</option></select></label>
+      <label>تصفية حسب الحالة<select id="leadFilterStatus"><option value="">كل الحالات</option><option>جديد</option><option>تم الرد</option><option>ينتظر دفع</option><option>مشترك</option><option>بارد</option><option>مغلق</option></select></label>
+    </div>
+    <div class="row"><button class="btn" id="leadClearFilters" type="button">مسح الفلاتر</button><button class="btn main" id="leadExport" type="button">تصدير النتائج CSV</button><span class="note" id="leadResultCount">0 نتيجة</span></div>
+  </div>
   <div class="tbl" style="margin-top:12px"><table><thead><tr><th>التاريخ</th><th>الاسم</th><th>القناة</th><th>المنتج</th><th>السؤال</th><th>الحالة</th><th></th></tr></thead><tbody id="leads"></tbody></table></div>
   <div class="out" id="leadOut" style="margin-top:10px"></div>
 </section>
@@ -454,7 +471,27 @@ button:disabled{filter:saturate(.55)}
   <div class="box" style="margin-top:16px">
     <h3>النسخة الاحتياطية والأجهزة الثانية</h3>
     <p class="sub">البيانات تنحفظ بهذا المتصفح. حتى تنقلها لجهاز ثاني أو تحفظها: صدّرها كملف، وبالجهاز الثاني استوردها. (الملفات المرفوعة ما تنقل.)</p>
-    <div class="row"><button class="btn" id="bExport">صدّر نسخة</button><label class="btn" style="flex-direction:row">استورد نسخة<input type="file" id="bImport" accept="application/json" hidden></label><span class="note" id="bNote"></span></div>
+    <div class="row"><button class="btn main" id="workspaceCopy">انسخ بيانات العملاء والأرقام والهوية وسجل الوكلاء والملفات للخادم</button><span class="note" id="workspaceCopyNote"></span></div>
+    <div class="row" style="margin-top:8px"><button class="btn" id="bExport">صدّر نسخة</button><label class="btn" style="flex-direction:row">استورد نسخة<input type="file" id="bImport" accept="application/json" hidden></label><span class="note" id="bNote"></span></div>
+  </div>
+</section>
+
+
+<!-- SOCIAL CENTER -->
+<section data-view="social" hidden>
+  <h2>مركز التواصل والتحليلات</h2>
+  <p class="sub">مكان ربط TikTok وInstagram وTelegram، ومتابعة المحادثات والعملاء من واجهة واحدة. الربط الفعلي يتفعّل بعد إعداد تطبيقات المطوّرين والصلاحيات.</p>
+  <div class="box" style="padding:0;overflow:hidden">
+    <iframe src="social-center.html" title="مركز التواصل والتحليلات TREDO" loading="lazy" data-autoheight style="display:block;width:100%;height:1900px;min-height:600px;border:0;background:#0b1220"></iframe>
+  </div>
+</section>
+
+<!-- CONTENT STUDIO -->
+<section data-view="content" hidden>
+  <h2>استوديو المحتوى</h2>
+  <p class="sub">ارفع إنتاجك الجاهز، رتّب الكابشن والهاشتاكات، وحدد موعد النشر. لا توجد صلاحيات للرسائل أو التعليقات.</p>
+  <div class="box" style="padding:0;overflow:hidden">
+    <iframe src="content-manager.html" title="استوديو محتوى TREDO" loading="lazy" data-autoheight style="display:block;width:100%;height:1500px;min-height:600px;border:0;background:#080d18"></iframe>
   </div>
 </section>
 </main>
@@ -601,14 +638,66 @@ $('lBulk').addEventListener('click',async()=>{const raw=$('lQ').value.trim();if(
   try{const r=await sample.json(agentPrompt(byId('lead-catcher'),'من هذي الرسائل/التعليقات، طلّع بس الأشخاص اللي سألوا عن خدمة أو سعر أو اشتراك. رجّع JSON بس: {"leads":[{"name":"","product":"الدورات|قناة المحللين|قناة Swing|بوتات AI|شعيوطة|ناسخ تريدو|غير محدد","q":""}]}\n\n'+raw),{modelTier:'default',cache:false});
     const L=(r&&r.leads)||[];for(const l of L){await db.collection('leads').add({name:String(l.name||'—').slice(0,80),ch:$('lCh').value,product:String(l.product||'غير محدد').slice(0,40),q:String(l.q||'').slice(0,1000),status:'جديد',createdAt:Date.now()});}
     $('lNote').textContent='انسجل '+L.length+' عميل.';$('lQ').value='';}catch(e){$('lNote').textContent=errMsg(e)}$('lBulk').disabled=false;});
-function renderLeads(){const tb=$('leads');$('t-leads').textContent=S.leads.filter(l=>l.status==='جديد').length;
-  if(!S.leads.length){tb.replaceChildren(el('tr',{},[el('td',{colspan:'7',cls:'empty',text:'ماكو عملاء مسجلين. سجّل أول واحد فوق، أو الصق تعليقات واستخرجهم.'})]));return;}
-  tb.replaceChildren(...S.leads.map(l=>{const sel=el('select',{'aria-label':'الحالة'});STAT.forEach(s=>{const o=el('option',{text:s});if(s===l.status)o.selected=true;sel.append(o)});
+function leadRows(){const q=$('leadSearch').value.trim().toLocaleLowerCase(),ch=$('leadFilterChannel').value,product=$('leadFilterProduct').value,status=$('leadFilterStatus').value;
+  return S.leads.filter(l=>(!q||(String(l.name||'')+' '+String(l.q||'')).toLocaleLowerCase().includes(q))&&(!ch||l.ch===ch)&&(!product||l.product===product)&&(!status||l.status===status));}
+function renderLeads(){const tb=$('leads'),all=S.leads,rows=leadRows(),count=s=>all.filter(l=>l.status===s).length;
+  $('t-leads').textContent=count('جديد');$('leadTotal').textContent=all.length.toLocaleString('en');
+  $('leadNew').textContent=count('جديد').toLocaleString('en');$('leadSubscribed').textContent=count('مشترك').toLocaleString('en');
+  $('leadFollowup').textContent=(count('تم الرد')+count('ينتظر دفع')).toLocaleString('en');
+  $('leadResultCount').textContent=rows.length.toLocaleString('en')+' من '+all.length.toLocaleString('en')+' عميل';
+  if(!rows.length){tb.replaceChildren(el('tr',{},[el('td',{colspan:'7',cls:'empty',text:all.length?'ماكو نتائج تطابق البحث والفلاتر.':'ماكو عملاء مسجلين. سجّل أول واحد فوق، أو الصق تعليقات واستخرجهم.'})]));return;}
+  const output=[];
+  rows.forEach(l=>{const sel=el('select',{'aria-label':'الحالة'});STAT.forEach(s=>{const o=el('option',{text:s});if(s===l.status)o.selected=true;sel.append(o)});
     sel.addEventListener('change',()=>db.doc('leads/'+l.id).update({status:sel.value}).catch(e=>banner(errMsg(e))));
     const reply=el('button',{cls:'btn',type:'button',text:'رد مقترح',onclick:async()=>{reply.disabled=true;
-      try{const t=await ask(agentPrompt(byId('product-matcher'),'العميل: '+l.name+'\nوين سأل: '+l.ch+'\nالمنتج: '+l.product+'\nسؤاله: '+l.q+'\nقيّمه بسطر (درجة 1-5) واكتب الرد الخاص الجاهز.'),$('leadOut'));
+      try{const t=await ask(agentPrompt(byId('product-matcher'),'العميل: '+l.name+'\\nوين سأل: '+l.ch+'\\nالمنتج: '+l.product+'\\nسؤاله: '+l.q+'\\nقيّمه بسطر (درجة 1-5) واكتب الرد الخاص الجاهز.'),$('leadOut'));
         await addQueue({title:'رد على '+l.name,agent:'product-matcher',content:t,kind:'reply'});}catch(e){$('leadOut').textContent=errMsg(e)}reply.disabled=false;}});
-    return el('tr',{},[el('td',{cls:'num',text:fmtDate(l.createdAt)}),el('td',{text:l.name}),el('td',{text:l.ch}),el('td',{text:l.product}),el('td',{text:l.q}),el('td',{},[sel]),el('td',{},[reply])]);}));}
+    const profileBtn=el('button',{cls:'btn',type:'button',text:'ملف العميل'});
+    const row=el('tr',{},[el('td',{cls:'num',text:fmtDate(l.createdAt)}),el('td',{text:l.name}),el('td',{text:l.ch}),el('td',{text:l.product}),el('td',{text:l.q}),el('td',{},[sel]),el('td',{},[el('div',{cls:'row'},[profileBtn,reply])])]);
+    const scoreSel=el('select');[1,2,3,4,5].forEach(n=>{const o=el('option',{value:String(n),text:n+' / 5'});if(n===(Number(l.profile?.score)||3))o.selected=true;scoreSel.append(o)});
+    const interestSel=el('select');['ضعيف','متوسط','مرتفع','جاهز للاشتراك'].forEach(v=>{const o=el('option',{value:v,text:v});if(v===(l.profile?.interest||'متوسط'))o.selected=true;interestSel.append(o)});
+    const dateInput=el('input',{type:'date',value:l.profile?.next_followup||''});
+    const notesInput=el('textarea',{placeholder:'ملاحظات التواصل، اعتراضات العميل، احتياجه…'});notesInput.value=l.profile?.notes||'';notesInput.style.minHeight='78px';
+    const save=el('button',{cls:'btn main',type:'button',text:'حفظ ملف العميل'}),msg=el('span',{cls:'note',text:l.profile?.updated_at?'آخر تحديث: '+fmtDate(Date.parse(l.profile.updated_at)||Date.now()):'بعده ماكو ملف متابعة'});
+    const label=(t,field)=>el('label',{},[document.createTextNode(t),field]);
+    const profilePanel=el('div',{cls:'box'},[el('h3',{text:'ملف متابعة — '+l.name}),el('div',{cls:'grid'},[label('درجة الاهتمام',scoreSel),label('مستوى الاهتمام',interestSel),label('موعد المتابعة القادم',dateInput)]),label('ملاحظات داخلية',notesInput),el('div',{cls:'row'},[save,msg])]);
+    const typeSel=el('select');['مكالمة','رسالة','اجتماع','متابعة دفع','ملاحظة'].forEach(v=>typeSel.append(el('option',{value:v,text:v})));
+    const followDate=el('input',{type:'datetime-local'});followDate.value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
+    const followNote=el('textarea',{placeholder:'شنو صار بالمتابعة؟ شنو كان رد العميل؟ شنو الخطوة القادمة؟'});followNote.style.minHeight='70px';
+    const addFollow=el('button',{cls:'btn main',type:'button',text:'إضافة سجل متابعة'}),followMsg=el('span',{cls:'note'});
+    const history=el('div',{cls:'stack'});
+    const renderHistory=items=>{history.replaceChildren();if(!items?.length){history.append(el('p',{cls:'note',text:'ماكو متابعات مسجلة لهذا العميل بعد.'}));return;}
+      items.forEach(item=>history.append(el('div',{cls:'box'},[el('div',{cls:'row'},[el('strong',{text:item.type||'متابعة'}),el('span',{cls:'note',text:fmtDate(Date.parse(item.occurred_at)||Date.now())})]),el('p',{text:item.note||''})])));
+    };
+    renderHistory(l.profile?.followups||[]);
+    const followPanel=el('div',{cls:'box'},[el('h3',{text:'سجل المتابعة'}),el('div',{cls:'grid'},[label('نوع المتابعة',typeSel),label('تاريخ ووقت المتابعة',followDate)]),label('تفاصيل المتابعة',followNote),el('div',{cls:'row'},[addFollow,followMsg]),el('h4',{text:'السجل السابق'}),history]);
+    const panel=el('div',{cls:'stack'},[profilePanel,followPanel]);
+    const detail=el('tr');detail.append(el('td',{colspan:'7'},[panel]));detail.hidden=true;
+    profileBtn.addEventListener('click',()=>{detail.hidden=!detail.hidden;profileBtn.textContent=detail.hidden?'ملف العميل':'إخفاء الملف';});
+    save.addEventListener('click',async()=>{save.disabled=true;msg.textContent='يحفظ…';try{
+      await request('/v1/studio/leads/'+encodeURIComponent(l.id)+'/profile','POST',{score:Number(scoreSel.value),interest:interestSel.value,next_followup:dateInput.value,notes:notesInput.value});
+      msg.textContent='انحفظ ملف العميل.';await refresh('leads');
+    }catch(e){msg.textContent=errMsg(e)}finally{save.disabled=false}});
+    addFollow.addEventListener('click',async()=>{if(!followNote.value.trim()){followMsg.textContent='اكتب تفاصيل المتابعة أولاً.';return;}
+      addFollow.disabled=true;followMsg.textContent='يحفظ…';try{
+        const occurred=followDate.value?new Date(followDate.value).toISOString():new Date().toISOString();
+        const result=await request('/v1/studio/leads/'+encodeURIComponent(l.id)+'/followups','POST',{type:typeSel.value,note:followNote.value,occurred_at:occurred});
+        l.profile=l.profile||{};l.profile.followups=result.followups||[result.followup,...(l.profile.followups||[])];
+        followNote.value='';renderHistory(l.profile.followups);followMsg.textContent='انضافت المتابعة للسجل.';
+      }catch(e){followMsg.textContent=errMsg(e)}finally{addFollow.disabled=false}
+    });
+    output.push(row,detail);
+  });
+  tb.replaceChildren(...output);
+}
+['leadSearch','leadFilterChannel','leadFilterProduct','leadFilterStatus'].forEach(id=>$(id).addEventListener('input',renderLeads));
+$('leadClearFilters').addEventListener('click',()=>{['leadSearch','leadFilterChannel','leadFilterProduct','leadFilterStatus'].forEach(id=>$(id).value='');renderLeads();});
+$('leadExport').addEventListener('click',()=>{const rows=leadRows();if(!rows.length){$('leadResultCount').textContent='ماكو بيانات للتصدير.';return;}
+  const cols=[['التاريخ',l=>new Date(l.createdAt).toLocaleString('en-GB')],['الاسم',l=>l.name],['القناة',l=>l.ch],['المنتج',l=>l.product],['السؤال',l=>l.q],['الحالة',l=>l.status]];
+  const cell=v=>{let s=String(v??'');if(['=','+','-','@','\t','\r'].includes(s[0]))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+  const csv='\uFEFF'+[cols.map(x=>cell(x[0])).join(','),...rows.map(l=>cols.map(x=>cell(x[1](l))).join(','))].join('\r\n');
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'})),a=document.createElement('a');a.href=url;a.download='tredo-customers-'+today()+'.csv';document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);
+});
 
 /* ---------- metrics ---------- */
 $('mWeek').value=today();
@@ -749,21 +838,94 @@ $('genImg').addEventListener('click',async()=>{$('genImg').disabled=true;$('runN
 
 /* ---------- settings ---------- */
 const gatewayDefault='https://tredo-ai-gateway.aalalsawd.workers.dev';const savedGateway=K.get('gateway')||gatewayDefault;if(!K.get('gateway'))K.set('gateway',gatewayDefault);$('gatewayUrl').value=savedGateway;$('kModel').value=K.get('model')||'claude-opus-5-5';
-$('gatewaySave').addEventListener('click',()=>{const value=$('gatewayUrl').value.trim().replace(/\/+$/,'');if(value&&!/^https:\/\//i.test(value)){$('kNote').textContent='عنوان Worker لازم يبدأ بـ https://';return;}K.set('gateway',value);K.set('model',$('kModel').value);$('kNote').textContent='انحفظ عنوان الربط والموديل.';updStatus();});
+const validModels=['claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5'];
+async function persistAiModel(){const model=$('kModel').value;if(!validModels.includes(model))return;K.set('model',model);const base=K.get('gateway').replace(/\/+$/,'');if(!base){$('kNote').textContent='الموديل محفوظ بهذا المتصفح؛ اربط Worker للمزامنة بين الأجهزة.';return}try{const response=await fetch(base+'/v1/studio/settings',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({ai_model:model})});if(!response.ok)throw new Error('HTTP '+response.status);$('kNote').textContent='تم حفظ الموديل ومزامنته مع حساب TREDO.'}catch(e){$('kNote').textContent='حُفظ الموديل بهذا المتصفح، وتعذرت مزامنته مع الخادم. '+e.message}}
+async function restoreAiModel(){const base=K.get('gateway').replace(/\/+$/,'');if(!base)return;try{const response=await fetch(base+'/v1/studio/settings',{credentials:'include'});if(!response.ok)return;const payload=await response.json();const model=payload.settings?.ai_model;if(validModels.includes(model)){K.set('model',model);$('kModel').value=model;updStatus()}}catch(e){}}
+$('kModel').addEventListener('change',persistAiModel);
+$('gatewaySave').addEventListener('click',async()=>{const value=$('gatewayUrl').value.trim().replace(/\/+$/,'');if(value&&!/^https:\/\//i.test(value)){$('kNote').textContent='عنوان Worker لازم يبدأ بـ https://';return;}K.set('gateway',value);$('kNote').textContent='انحفظ عنوان الربط.';updStatus();await persistAiModel();});
+restoreAiModel();
 $('kTest').addEventListener('click',async()=>{$('kNote').textContent='يختبر الاتصال…';try{const base=K.get('gateway').replace(/\/+$/,'');if(!base)throw{message:'أضف عنوان Worker أولاً.'};const r=await fetch(base+'/health',{credentials:'include'});if(!r.ok)throw{message:r.status===401||r.status===403?'سجّل الدخول عبر Cloudflare Access من رابط Worker أولاً.':'فشل اختبار الاتصال ('+r.status+').'};const j=await r.json();$('kNote').textContent=j.ok?'بوابة TREDO متصلة وآمنة.':'استجابة غير متوقعة.';}catch(e){$('kNote').textContent=errMsg(e)}});
 $('bExport').addEventListener('click',()=>{const blob=new Blob([JSON.stringify({app:'tredo',v:1,at:Date.now(),data:store.exportAll()},null,1)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='tredo-backup-'+today()+'.json';document.body.append(a);a.click();a.remove();$('bNote').textContent='انصدّرت.';});
 $('bImport').addEventListener('change',async ev=>{const f=ev.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!j||j.app!=='tredo')throw 0;store.importAll(j.data);$('bNote').textContent='انستوردت.';}catch(e){$('bNote').textContent='الملف مو نسخة تريدو صالحة.'}ev.target.value='';});
+$('workspaceCopy').addEventListener('click',async()=>{$('workspaceCopy').disabled=true;$('workspaceCopyNote').textContent='ينسخ البيانات…';try{const n=await db.migrateLegacy(store.exportAll());$('workspaceCopyNote').textContent='تم نسخ '+n.leads+' عميل و'+n.metrics+' أسبوع و'+n.runs+' تشغيلات و'+n.uploads+' ملفات و'+n.settings+' إعدادات. النسخة المحلية باقية بدون حذف.';}catch(e){$('workspaceCopyNote').textContent=errMsg(e)+' بيانات المتصفح لم تُحذف.';}finally{$('workspaceCopy').disabled=false;}});
 function updStatus(){$('status').textContent=K.get('gateway')?'بوابة AI · '+(K.get('model')||'claude-opus-5-5'):'اربط بوابة AI من الإعدادات';}
 
 /* ---------- first run seed ---------- */
 const SEED=JSON.parse(document.getElementById('seed-data').textContent);
 if(store.isEmpty()){store.db.doc('settings/brand').set({text:SEED.brand,updatedAt:Date.now()});store.db.doc('settings/lessons').set({text:SEED.lessons,updatedAt:Date.now()});}
 
+
+/* ---------- Cloudflare workspace API adapter ---------- */
+function createWorkspaceDb(localDb){
+  const base=()=>K.get('gateway').replace(/\/+$/,'');
+  async function request(path,method='GET',body){
+    const url=base();if(!url)throw{message:'اربط Worker من الإعدادات أولاً.'};
+    let r;try{r=await fetch(url+path,{method,credentials:'include',headers:body?{'Content-Type':'text/plain;charset=UTF-8'}:{},body:body?JSON.stringify(body):undefined});}
+    catch(e){throw{message:'تعذر الاتصال بخادم مساحة العمل. تأكد من تسجيل الدخول عبر Cloudflare Access.'};}
+    let j={};try{j=await r.json()}catch(e){}
+    if(!r.ok)throw{message:j.error?.message||j.error||('فشل طلب الخادم ('+r.status+').'),status:r.status};
+    return j;
+  }
+  const clone=x=>JSON.parse(JSON.stringify(x));
+  const snap=(id,value)=>({id,exists:!!value,data:()=>value?clone(value):undefined});
+  const listeners=new Set();
+  const notify=()=>listeners.forEach(fn=>fn());
+  const mapLead=x=>({id:x.id,name:x.name,ch:x.channel,product:x.product,q:x.question,status:x.status,profile:(()=>{try{return JSON.parse(x.profile_json||'{}')}catch{return {}}})(),createdAt:Date.parse(x.created_at||'')||Date.now(),updatedAt:x.updated_at});
+  const mapMetric=x=>({id:x.week,week:x.week,views:Number(x.views)||0,visits:Number(x.visits)||0,likes:Number(x.likes)||0,comments:Number(x.comments)||0,shares:Number(x.shares)||0,followers:Number(x.followers)||0,tg:Number(x.telegram_joins)||0,createdAt:Date.parse(x.created_at||'')||Date.now()});
+  const settings={brand:'',lessons:''};
+  async function refresh(c){
+    if(c==='leads'){const j=await request('/v1/studio/leads');cache.leads=(j.leads||[]).map(mapLead);}
+    if(c==='metrics'){const j=await request('/v1/studio/metrics');cache.metrics=(j.metrics||[]).map(mapMetric);}
+    if(c==='settings'){const j=await request('/v1/studio/settings');Object.assign(settings,j.settings||{});}
+    if(c==='runs'){const j=await request('/v1/studio/runs');cache.runs=(j.runs||[]).map(x=>({id:x.id,agent:x.agent_id,task:x.task,output:x.output,status:x.status,createdAt:Date.parse(x.created_at||'')||Date.now()}));}
+    if(c==='uploads'){const j=await request('/v1/studio/uploads');cache.uploads=(j.uploads||[]).map(x=>({id:x.id,name:x.file_name,ctype:x.content_type,note:x.note,status:x.status,createdAt:Date.parse(x.created_at||'')||Date.now()}));for(const u of cache.uploads){const local=await localDb.doc('uploads/'+u.id).get();if(local.exists){const localData=local.data();if(localData.assetId)u.assetId=localData.assetId;}}}
+    notify();
+  }
+  const cache={leads:[],metrics:[],runs:[],uploads:[]};
+  function query(c,ord,dir,lim){
+    const run=()=>{let rows=(cache[c]||[]).slice();if(ord)rows.sort((a,b)=>String(a[ord]||'').localeCompare(String(b[ord]||''))*(dir==='desc'?-1:1));if(lim)rows=rows.slice(0,lim);const docs=rows.map(x=>snap(x.id,x));return{docs,size:docs.length,empty:!docs.length};};
+    return{orderBy:(f,d)=>query(c,f,d||'asc',lim),limit:n=>query(c,ord,dir,n),
+      onSnapshot:(next,fail)=>{let active=true;const fn=()=>{if(active)next(run())};listeners.add(fn);refresh(c).then(fn).catch(e=>fail&&fail(e));return()=>{active=false;listeners.delete(fn)};},
+      get:async()=>{await refresh(c);return run();},
+      add:async v=>{const id=v.id||crypto.randomUUID();
+        if(c==='leads')await request('/v1/studio/leads','POST',{id,name:v.name,channel:v.ch,product:v.product,question:v.q,status:v.status});
+        else if(c==='runs')await request('/v1/studio/runs','POST',{id,agent_id:v.agent,task:v.task,output:v.output,status:'completed'});
+        else if(c==='uploads'){await localDb.doc('uploads/'+id).set(v);await request('/v1/studio/uploads','POST',{id,file_name:v.name,content_type:v.ctype,note:v.note,status:v.status});}
+        else throw{message:'الإضافة غير مدعومة لهذا القسم.'};
+        await refresh(c);return doc(c+'/'+id);}
+    };
+  }
+  function doc(path){const [c,id]=path.split('/');
+    return{id,path,get:async()=>{if(c==='settings'){await refresh('settings');const k=id==='brand'?'brand':'lessons';return snap(id,settings[k]===undefined?undefined:{text:settings[k]})}
+      await refresh(c);return snap(id,(cache[c]||[]).find(x=>x.id===id));},
+      set:async v=>{if(c==='settings'){const k=id==='brand'?'brand':'lessons';await request('/v1/studio/settings','POST',{[k]:String(v.text||'')});settings[k]=String(v.text||'');notify();return;}
+        if(c==='metrics'){await request('/v1/studio/metrics','POST',{week:v.week,views:v.views,visits:v.visits,likes:v.likes,comments:v.comments,shares:v.shares,followers:v.followers,telegram_joins:v.tg});await refresh(c);return;}
+        throw{message:'الحفظ غير مدعوم لهذا القسم.'};},
+      update:async v=>{if(c==='leads'&&Object.prototype.hasOwnProperty.call(v,'status')){await request('/v1/studio/leads/'+encodeURIComponent(id)+'/status','POST',{status:v.status});await refresh(c);return;}if(c==='uploads'&&Object.prototype.hasOwnProperty.call(v,'status')){await request('/v1/studio/uploads/'+encodeURIComponent(id)+'/status','POST',{status:v.status});await refresh(c);return;}throw{message:'التعديل غير مدعوم لهذا القسم.'};},
+      delete:async()=>{throw{message:'الحذف غير متاح من واجهة الخادم حالياً.'};},
+      onSnapshot:(next,fail)=>{let active=true;const fn=()=>{if(!active)return;const value=c==='settings'?(settings[id==='brand'?'brand':'lessons']!==undefined?{text:settings[id==='brand'?'brand':'lessons']}:undefined):(cache[c]||[]).find(x=>x.id===id);next(snap(id,value));};listeners.add(fn);refresh(c==='settings'?'settings':c).then(fn).catch(e=>fail&&fail(e));return()=>{active=false;listeners.delete(fn)};}
+    };
+  }
+  async function migrateLegacy(data){
+    const leads=Object.entries(data.leads||{}), metrics=Object.entries(data.metrics||{}), runs=Object.entries(data.runs||{}), uploads=Object.entries(data.uploads||{}), settings=data.settings||{};
+    let copied={leads:0,metrics:0,runs:0,uploads:0,settings:0};
+    for(const [id,l] of leads){await request('/v1/studio/leads','POST',{id,name:l.name||'—',channel:l.ch||'',product:l.product||'غير محدد',question:l.q||'',status:l.status||'جديد'});copied.leads++;}
+    for(const [,m] of metrics){if(!/^\d{4}-\d{2}-\d{2}$/.test(m.week||''))continue;await request('/v1/studio/metrics','POST',{week:m.week,views:m.views,visits:m.visits,likes:m.likes,comments:m.comments,shares:m.shares,followers:m.followers,telegram_joins:m.tg});copied.metrics++;}
+    for(const [id,r] of runs){if(!r.agent||!r.output)continue;await request('/v1/studio/runs','POST',{id,agent_id:r.agent,task:r.task||'',output:String(r.output).slice(0,20000),status:'completed'});copied.runs++;}
+    for(const [id,u] of uploads){if(!u.name)continue;await localDb.doc('uploads/'+id).set(u);await request('/v1/studio/uploads','POST',{id,file_name:u.name,content_type:u.ctype||'',note:u.note||'',status:u.status||'جديد'});copied.uploads++;}
+    const brand=settings.brand&&settings.brand.text, lessons=settings.lessons&&settings.lessons.text;
+    const payload={};if(typeof brand==='string')payload.brand=brand;if(typeof lessons==='string')payload.lessons=lessons;
+    if(Object.keys(payload).length){await request('/v1/studio/settings','POST',payload);copied.settings=Object.keys(payload).length;}
+    await refresh('leads');await refresh('metrics');await refresh('settings');await refresh('runs');await refresh('uploads');return copied;
+  }
+  return{collection:c=>['leads','metrics','runs','uploads'].includes(c)?query(c):localDb.collection(c),doc:p=>p.startsWith('settings/')?doc(p):localDb.doc(p),migrateLegacy};
+}
+
 /* ---------- boot ---------- */
 renderTeams();renderRuns();renderQueue();renderUploads();renderLeads();renderMetrics();
 (async()=>{
-  db=store.db;sample=localSample;assets=localAssets;
+  db=createWorkspaceDb(store.db);sample=localSample;assets=localAssets;
   if(!K.get('gateway'))banner('اربط بوابة الذكاء الاصطناعي الآمنة من تبويب «الإعدادات» حتى تشتغل الوكلاء.');
   const ok=()=>{updStatus();if(K.get('gateway'))banner('')};
   const fail=e=>banner(errMsg(e));
@@ -778,6 +940,10 @@ renderTeams();renderRuns();renderQueue();renderUploads();renderLeads();renderMet
   if(!sample){$('runNote').textContent='تشغيل الوكلاء مو متاح بهالعرض.';}
 })();
 })();
+</script>
+<script>
+/* Resize embedded pages (content studio / social center) to their real height instead of a fixed pixel height. */
+(function(){window.addEventListener("message",function(e){if(e.origin!==location.origin||!e.data||e.data.type!=="tredo-frame-height")return;var h=Number(e.data.height);if(!(h>200&&h<20000))return;document.querySelectorAll("iframe[data-autoheight]").forEach(function(f){if(f.contentWindow===e.source)f.style.height=Math.ceil(h)+"px"})})})();
 </script>
 </body>
 </html>
