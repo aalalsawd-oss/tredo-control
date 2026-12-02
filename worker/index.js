@@ -95,7 +95,7 @@ export default {
         await db.prepare("INSERT INTO leads (id, owner_email, name, channel, product, question, status) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, owner, name, channel, product, question, status).run();
         return withCors(json({ ok: true, id }, 201), cors);
       }
-      const leadStatus = studioUrl.pathname.match(/^\\/v1\\/studio\\/leads\\/([^/]+)\\/status$/);
+      const leadStatus = studioUrl.pathname.match(/^\/v1\/studio\/leads\/([^/]+)\/status$/);
       if (leadStatus && request.method === "POST") {
         let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
         const status = String(body.status || "").slice(0, 40);
@@ -113,7 +113,7 @@ export default {
       if (studioUrl.pathname === "/v1/studio/metrics" && request.method === "POST") {
         let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
         const week = String(body.week || "");
-        if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(week)) return withCors(safeError("A valid week date is required.", 400), cors);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return withCors(safeError("A valid week date is required.", 400), cors);
         const n = key => Math.max(0, Math.min(2147483647, Math.floor(Number(body[key]) || 0)));
         const id = crypto.randomUUID();
         await db.prepare("INSERT INTO metrics (id, owner_email, week, views, visits, likes, comments, shares, followers, telegram_joins) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_email, week) DO UPDATE SET views=excluded.views, visits=excluded.visits, likes=excluded.likes, comments=excluded.comments, shares=excluded.shares, followers=excluded.followers, telegram_joins=excluded.telegram_joins, updated_at=CURRENT_TIMESTAMP").bind(id, owner, week, n("views"), n("visits"), n("likes"), n("comments"), n("shares"), n("followers"), n("telegram_joins")).run();
