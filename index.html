@@ -290,6 +290,11 @@ button:disabled{filter:saturate(.55)}
   .tabs button{padding-block:8px}
 }
 
+.chat-log{display:flex;flex-direction:column;gap:10px;max-height:55vh;overflow:auto;padding:4px}
+.chat-msg{padding:11px 13px;border:1px solid var(--line);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-msg.user{background:var(--wait-soft);align-self:flex-start;max-width:92%}
+.chat-msg.assistant{background:var(--bg);align-self:stretch}
+.chat-msg b{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
 </style>
 </head>
 <body>
@@ -299,6 +304,7 @@ button:disabled{filter:saturate(.55)}
   <nav class="tabs" role="tablist" id="tabs">
     <button role="tab" data-tab="home" aria-selected="true">اليوم</button>
     <button role="tab" data-tab="agents" aria-selected="false">الوكلاء</button>
+    <button role="tab" data-tab="chatgpt" aria-selected="false">مساعد ChatGPT</button>
     <button role="tab" data-tab="queue" aria-selected="false">الموافقة<span class="n" id="qn">0</span></button>
     <button role="tab" data-tab="uploads" aria-selected="false">الرفع</button>
     <button role="tab" data-tab="leads" aria-selected="false">العملاء</button>
@@ -360,6 +366,23 @@ button:disabled{filter:saturate(.55)}
   <div class="box" style="margin-top:14px">
     <h3>آخر التشغيلات</h3>
     <div id="runs"><div class="empty">ماكو تشغيلات بعد. أول ما تشغّل وكيل يطلع هنا.</div></div>
+  </div>
+</section>
+
+<!-- CHATGPT -->
+<section data-view="chatgpt" hidden>
+  <h2>مساعد ChatGPT</h2>
+  <p class="sub">اسأل عن أداء تريدو والعملاء والمحتوى. يقرأ ملخصاً من بيانات غرفة التحكم الحالية، ولا ينفّذ أي إجراء خارجي.</p>
+  <div class="box" style="margin-top:12px">
+    <div id="gptChatLog" class="chat-log" aria-live="polite"><div class="empty">ابدأ محادثة مع مساعد تريدو. مثال: حلّل أداء الأسبوع واقترح 3 خطوات عملية.</div></div>
+    <label style="margin-top:12px">رسالتك
+      <textarea id="gptChatInput" rows="3" placeholder="اكتب سؤالك عن العملاء أو التقارير أو خطة المحتوى…"></textarea>
+    </label>
+    <div class="row">
+      <button class="btn main" id="gptChatSend">إرسال إلى ChatGPT</button>
+      <button class="btn" id="gptChatClear">محادثة جديدة</button>
+      <span class="note" id="gptChatNote"></span>
+    </div>
   </div>
 </section>
 
@@ -825,6 +848,55 @@ const localSample=Object.assign((p,o)=>remoteSample(p,o),{
   limits:async()=>({images:true})
 });
 const _errMsg=errMsg;errMsg=function(e){if(e&&e.status===401)return 'مفتاح Anthropic غلط أو منتهي. صلّحه بالإعدادات.';if(e&&e.status===429)return 'وصلت حد الطلبات. انتظر دقيقة وجرّب.';if(e&&e.status===402||e&&/credit|billing/i.test(e.message||''))return 'رصيد حساب Anthropic خالص. اشحن من console.anthropic.com.';if(e&&e.status>=500)return 'خوادم Claude مشغولة. جرّب بعد شوية.';return _errMsg(e)};
+
+/* ---------- ChatGPT control-room assistant ---------- */
+const GPT_CHAT_KEY='tredo-gpt-chat-v1';
+let gptChat=[];
+try{gptChat=JSON.parse(localStorage.getItem(GPT_CHAT_KEY)||'[]');if(!Array.isArray(gptChat))gptChat=[];}catch(e){gptChat=[];}
+function renderGptChat(){
+  const box=$('gptChatLog');box.replaceChildren();
+  if(!gptChat.length){box.append(el('div',{cls:'empty',text:'ابدأ محادثة مع مساعد تريدو. مثال: حلّل أداء الأسبوع واقترح 3 خطوات عملية.'}));return;}
+  for(const m of gptChat){const node=el('div',{cls:'chat-msg '+(m.role==='user'?'user':'assistant')},[el('b',{text:m.role==='user'?'أنت':'ChatGPT'}),document.createTextNode(m.content)]);box.append(node);}
+  box.scrollTop=box.scrollHeight;
+}
+function gptDashboardContext(){
+  const statusCounts={};
+  for(const l of (S.leads||[])){const k=l.status||'غير محدد';statusCounts[k]=(statusCounts[k]||0)+1;}
+  const recentMetrics=(S.metrics||[]).slice(0,8).map(m=>({week:m.week,views:num(m.views),visits:num(m.visits),likes:num(m.likes),comments:num(m.comments),shares:num(m.shares),followers:num(m.followers),telegram_joins:num(m.tg)}));
+  return JSON.stringify({
+    brand_identity:(S.brand||'غير مضافة').slice(0,5000),
+    lessons:(S.lessons||'').slice(0,3000),
+    crm:{total_leads:(S.leads||[]).length,status_counts:statusCounts},
+    weekly_metrics:recentMetrics,
+    recent_agent_runs:(S.runs||[]).slice(0,5).map(r=>({agent:r.agent,task:(r.task||'').slice(0,180),output:(r.output||'').slice(0,500)}))
+  });
+}
+function extractOpenAIText(data){
+  if(typeof data.output_text==='string'&&data.output_text)return data.output_text;
+  const parts=[];for(const item of (data.output||[])){for(const c of (item.content||[])){if(c.type==='output_text'&&c.text)parts.push(c.text);}}
+  return parts.join('\n').trim();
+}
+$('gptChatSend').addEventListener('click',async()=>{
+  const input=$('gptChatInput').value.trim();if(!input)return;
+  const send=$('gptChatSend');send.disabled=true;$('gptChatNote').textContent='ChatGPT يفكر…';
+  gptChat.push({role:'user',content:input});gptChat=gptChat.slice(-20);renderGptChat();$('gptChatInput').value='';
+  try{
+    const contextData=gptDashboardContext();
+    const history=gptChat.slice(-12).map(m=>({role:m.role==='assistant'?'assistant':'user',content:m.content}));
+    const requestBody={
+      model:'gpt-4.1',
+      instructions:'أنت مساعد تحليلي داخل غرفة تحكم TREDO. أجب بالعربية العراقية الواضحة وبشكل عملي. اعتمد على بيانات اللوحة المرفقة فقط عند الحديث عن أرقام أو عملاء؛ إذا كانت البيانات ناقصة فاذكر ذلك ولا تخترع أرقاماً. قدّم اقتراحات ولا تنفذ أي إجراء خارجي أو تتواصل مع العملاء.',
+      input:'بيانات غرفة التحكم الحالية (ملخص):\n'+contextData+'\n\nالمحادثة:\n'+history.map(m=>(m.role==='user'?'المستخدم: ':'المساعد: ')+m.content).join('\n')
+    };
+    const response=await gatewayRequest('/v1/responses',requestBody);
+    const data=await response.json();const answer=extractOpenAIText(data)||data.error?.message||'ما وصل رد نصي من OpenAI.';
+    gptChat.push({role:'assistant',content:answer});gptChat=gptChat.slice(-20);
+    localStorage.setItem(GPT_CHAT_KEY,JSON.stringify(gptChat));$('gptChatNote').textContent='تم الرد.';
+  }catch(e){$('gptChatNote').textContent=errMsg(e);gptChat.push({role:'assistant',content:'تعذر إكمال الطلب: '+(e.message||'خطأ غير معروف')});}
+  finally{localStorage.setItem(GPT_CHAT_KEY,JSON.stringify(gptChat));renderGptChat();send.disabled=false;}
+});
+$('gptChatClear').addEventListener('click',()=>{gptChat=[];localStorage.removeItem(GPT_CHAT_KEY);$('gptChatNote').textContent='بدأنا محادثة جديدة.';renderGptChat();});
+renderGptChat();
 
 /* ---------- ChatGPT images ---------- */
 $('genImg').addEventListener('click',async()=>{$('genImg').disabled=true;$('runNote').textContent='يولّد الصورة…';
