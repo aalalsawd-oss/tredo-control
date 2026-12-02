@@ -771,10 +771,58 @@ function updStatus(){$('status').textContent=K.get('gateway')?'بوابة AI · 
 const SEED=JSON.parse(document.getElementById('seed-data').textContent);
 if(store.isEmpty()){store.db.doc('settings/brand').set({text:SEED.brand,updatedAt:Date.now()});store.db.doc('settings/lessons').set({text:SEED.lessons,updatedAt:Date.now()});}
 
+
+/* ---------- Cloudflare workspace API adapter ---------- */
+function createWorkspaceDb(localDb){
+  const base=()=>K.get('gateway').replace(/\/+$/,'');
+  async function request(path,method='GET',body){
+    const url=base();if(!url)throw{message:'اربط Worker من الإعدادات أولاً.'};
+    let r;try{r=await fetch(url+path,{method,credentials:'include',headers:body?{'Content-Type':'text/plain;charset=UTF-8'}:{},body:body?JSON.stringify(body):undefined});}
+    catch(e){throw{message:'تعذر الاتصال بخادم مساحة العمل. تأكد من تسجيل الدخول عبر Cloudflare Access.'};}
+    let j={};try{j=await r.json()}catch(e){}
+    if(!r.ok)throw{message:j.error?.message||j.error||('فشل طلب الخادم ('+r.status+').'),status:r.status};
+    return j;
+  }
+  const clone=x=>JSON.parse(JSON.stringify(x));
+  const snap=(id,value)=>({id,exists:!!value,data:()=>value?clone(value):undefined});
+  const listeners=new Set();
+  const notify=()=>listeners.forEach(fn=>fn());
+  const mapLead=x=>({id:x.id,name:x.name,ch:x.channel,product:x.product,q:x.question,status:x.status,createdAt:Date.parse(x.created_at||'')||Date.now(),updatedAt:x.updated_at});
+  const mapMetric=x=>({id:x.week,week:x.week,views:Number(x.views)||0,visits:Number(x.visits)||0,likes:Number(x.likes)||0,comments:Number(x.comments)||0,shares:Number(x.shares)||0,followers:Number(x.followers)||0,tg:Number(x.telegram_joins)||0,createdAt:Date.parse(x.created_at||'')||Date.now()});
+  const settings={brand:'',lessons:''};
+  async function refresh(c){
+    if(c==='leads'){const j=await request('/v1/studio/leads');cache.leads=(j.leads||[]).map(mapLead);}
+    if(c==='metrics'){const j=await request('/v1/studio/metrics');cache.metrics=(j.metrics||[]).map(mapMetric);}
+    if(c==='settings'){const j=await request('/v1/studio/settings');Object.assign(settings,j.settings||{});}
+    notify();
+  }
+  const cache={leads:[],metrics:[]};
+  function query(c,ord,dir,lim){
+    const run=()=>{let rows=(cache[c]||[]).slice();if(ord)rows.sort((a,b)=>String(a[ord]||'').localeCompare(String(b[ord]||''))*(dir==='desc'?-1:1));if(lim)rows=rows.slice(0,lim);const docs=rows.map(x=>snap(x.id,x));return{docs,size:docs.length,empty:!docs.length};};
+    return{orderBy:(f,d)=>query(c,f,d||'asc',lim),limit:n=>query(c,ord,dir,n),
+      onSnapshot:(next,fail)=>{let active=true;const fn=()=>{if(active)next(run())};listeners.add(fn);refresh(c).then(fn).catch(e=>fail&&fail(e));return()=>{active=false;listeners.delete(fn)};},
+      get:async()=>{await refresh(c);return run();},
+      add:async v=>{if(c!=='leads')throw{message:'الإضافة غير مدعومة لهذا القسم.'};const id=crypto.randomUUID();await request('/v1/studio/leads','POST',{id,name:v.name,channel:v.ch,product:v.product,question:v.q,status:v.status});await refresh(c);return doc(c+'/'+id);}
+    };
+  }
+  function doc(path){const [c,id]=path.split('/');
+    return{id,path,get:async()=>{if(c==='settings'){await refresh('settings');const k=id==='brand'?'brand':'lessons';return snap(id,settings[k]===undefined?undefined:{text:settings[k]})}
+      await refresh(c);return snap(id,(cache[c]||[]).find(x=>x.id===id));},
+      set:async v=>{if(c==='settings'){const k=id==='brand'?'brand':'lessons';await request('/v1/studio/settings','POST',{[k]:String(v.text||'')});settings[k]=String(v.text||'');notify();return;}
+        if(c==='metrics'){await request('/v1/studio/metrics','POST',{week:v.week,views:v.views,visits:v.visits,likes:v.likes,comments:v.comments,shares:v.shares,followers:v.followers,telegram_joins:v.tg});await refresh(c);return;}
+        throw{message:'الحفظ غير مدعوم لهذا القسم.'};},
+      update:async v=>{if(c==='leads'&&Object.prototype.hasOwnProperty.call(v,'status')){await request('/v1/studio/leads/'+encodeURIComponent(id)+'/status','POST',{status:v.status});await refresh(c);return;}throw{message:'التعديل غير مدعوم لهذا القسم.'};},
+      delete:async()=>{throw{message:'الحذف غير متاح من واجهة الخادم حالياً.'};},
+      onSnapshot:(next,fail)=>{let active=true;const fn=()=>{if(!active)return;const value=c==='settings'?(settings[id==='brand'?'brand':'lessons']!==undefined?{text:settings[id==='brand'?'brand':'lessons']}:undefined):(cache[c]||[]).find(x=>x.id===id);next(snap(id,value));};listeners.add(fn);refresh(c==='settings'?'settings':c).then(fn).catch(e=>fail&&fail(e));return()=>{active=false;listeners.delete(fn)};}
+    };
+  }
+  return{collection:c=>['leads','metrics'].includes(c)?query(c):localDb.collection(c),doc:p=>p.startsWith('settings/')?doc(p):localDb.doc(p)};
+}
+
 /* ---------- boot ---------- */
 renderTeams();renderRuns();renderQueue();renderUploads();renderLeads();renderMetrics();
 (async()=>{
-  db=store.db;sample=localSample;assets=localAssets;
+  db=createWorkspaceDb(store.db);sample=localSample;assets=localAssets;
   if(!K.get('gateway'))banner('اربط بوابة الذكاء الاصطناعي الآمنة من تبويب «الإعدادات» حتى تشتغل الوكلاء.');
   const ok=()=>{updStatus();if(K.get('gateway'))banner('')};
   const fail=e=>banner(errMsg(e));
