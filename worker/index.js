@@ -9,6 +9,7 @@ function corsHeaders(origin, env) {
   const allowedOrigins = new Set([
     ...(env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || "").split(",").map(value => value.trim()).filter(Boolean),
     "https://e00e1a60.tredo-control-preview.pages.dev",
+    "https://e6ffd947.tredo-control-preview.pages.dev",
     "https://feature-content-studio.tredo-control-preview.pages.dev"
   ]);
   if (!origin || !allowedOrigins.has(origin)) return {};
@@ -167,11 +168,11 @@ export default {
       }
       if (studioUrl.pathname === "/v1/studio/settings" && request.method === "POST") {
         let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
-        const allowed = ["brand", "lessons", "ai_model"];
+        const allowed = ["brand", "lessons", "ai_model", "approval_queue", "social_config", "assistant_chat"];
         const entries = Object.entries(body || {}).filter(([key, value]) => allowed.includes(key) && typeof value === "string");
         if (!entries.length) return withCors(safeError("No supported settings supplied.", 400), cors);
         for (const [key, value] of entries) {
-          await db.prepare("INSERT INTO workspace_settings (owner_email, setting_key, value_text, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(owner_email, setting_key) DO UPDATE SET value_text=excluded.value_text, updated_at=CURRENT_TIMESTAMP").bind(owner, key, value.slice(0, 60000)).run();
+          await db.prepare("INSERT INTO workspace_settings (owner_email, setting_key, value_text, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(owner_email, setting_key) DO UPDATE SET value_text=excluded.value_text, updated_at=CURRENT_TIMESTAMP").bind(owner, key, value.slice(0, key === "approval_queue" ? 240000 : key === "social_config" ? 12000 : key === "assistant_chat" ? 30000 : 60000)).run();
         }
         return withCors(json({ ok: true, saved: entries.map(([key]) => key) }), cors);
       }
@@ -362,7 +363,7 @@ export default {
 
     const url = new URL(request.url);
     const path = url.pathname;
-    if (path !== "/v1/messages" && path !== "/v1/images/generations") {
+    if (path !== "/v1/messages" && path !== "/v1/responses" && path !== "/v1/images/generations") {
       return withCors(safeError("Not found.", 404), cors);
     }
 
@@ -398,6 +399,30 @@ export default {
       delete body.betas;
       const upstream = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST", headers, body: JSON.stringify(body)
+      });
+      return withCors(new Response(upstream.body, {
+        status: upstream.status,
+        headers: {
+          "content-type": upstream.headers.get("content-type") || "application/json",
+          "cache-control": "no-store"
+        }
+      }), cors);
+    }
+
+    if (path === "/v1/responses") {
+      if (!env.OPENAI_API_KEY) return withCors(safeError("OpenAI API key is not configured on the Worker.", 503), cors);
+      if (!body || typeof body.input !== "string" || body.input.length > 18000) {
+        return withCors(safeError("Invalid ChatGPT request.", 400), cors);
+      }
+      const upstream = await fetch("https://api.openai.com/v1/responses", {
+        method: "POST",
+        headers: { "content-type": "application/json", "authorization": `Bearer ${env.OPENAI_API_KEY}` },
+        body: JSON.stringify({
+          model: body.model || "gpt-4.1",
+          instructions: String(body.instructions || "").slice(0, 5000),
+          input: body.input,
+          max_output_tokens: 2200
+        })
       });
       return withCors(new Response(upstream.body, {
         status: upstream.status,

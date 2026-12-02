@@ -290,6 +290,11 @@ button:disabled{filter:saturate(.55)}
   .tabs button{padding-block:8px}
 }
 
+.chat-log{display:flex;flex-direction:column;gap:10px;max-height:55vh;overflow:auto;padding:4px}
+.chat-msg{padding:11px 13px;border:1px solid var(--line);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-msg.user{background:var(--wait-soft);align-self:flex-start;max-width:92%}
+.chat-msg.assistant{background:var(--bg);align-self:stretch}
+.chat-msg b{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
 </style>
 </head>
 <body>
@@ -299,6 +304,7 @@ button:disabled{filter:saturate(.55)}
   <nav class="tabs" role="tablist" id="tabs">
     <button role="tab" data-tab="home" aria-selected="true">اليوم</button>
     <button role="tab" data-tab="agents" aria-selected="false">الوكلاء</button>
+    <button role="tab" data-tab="chatgpt" aria-selected="false">مساعد ChatGPT</button>
     <button role="tab" data-tab="queue" aria-selected="false">الموافقة<span class="n" id="qn">0</span></button>
     <button role="tab" data-tab="uploads" aria-selected="false">الرفع</button>
     <button role="tab" data-tab="leads" aria-selected="false">العملاء</button>
@@ -360,6 +366,23 @@ button:disabled{filter:saturate(.55)}
   <div class="box" style="margin-top:14px">
     <h3>آخر التشغيلات</h3>
     <div id="runs"><div class="empty">ماكو تشغيلات بعد. أول ما تشغّل وكيل يطلع هنا.</div></div>
+  </div>
+</section>
+
+<!-- CHATGPT -->
+<section data-view="chatgpt" hidden>
+  <h2>مساعد ChatGPT</h2>
+  <p class="sub">اسأل عن أداء تريدو والعملاء والمحتوى. يقرأ ملخصاً من بيانات غرفة التحكم الحالية، ولا ينفّذ أي إجراء خارجي.</p>
+  <div class="box" style="margin-top:12px">
+    <div id="gptChatLog" class="chat-log" aria-live="polite"><div class="empty">ابدأ محادثة مع مساعد تريدو. مثال: حلّل أداء الأسبوع واقترح 3 خطوات عملية.</div></div>
+    <label style="margin-top:12px">رسالتك
+      <textarea id="gptChatInput" rows="3" placeholder="اكتب سؤالك عن العملاء أو التقارير أو خطة المحتوى…"></textarea>
+    </label>
+    <div class="row">
+      <button class="btn main" id="gptChatSend">إرسال إلى ChatGPT</button>
+      <button class="btn" id="gptChatClear">محادثة جديدة</button>
+      <span class="note" id="gptChatNote"></span>
+    </div>
   </div>
 </section>
 
@@ -826,6 +849,65 @@ const localSample=Object.assign((p,o)=>remoteSample(p,o),{
 });
 const _errMsg=errMsg;errMsg=function(e){if(e&&e.status===401)return 'مفتاح Anthropic غلط أو منتهي. صلّحه بالإعدادات.';if(e&&e.status===429)return 'وصلت حد الطلبات. انتظر دقيقة وجرّب.';if(e&&e.status===402||e&&/credit|billing/i.test(e.message||''))return 'رصيد حساب Anthropic خالص. اشحن من console.anthropic.com.';if(e&&e.status>=500)return 'خوادم Claude مشغولة. جرّب بعد شوية.';return _errMsg(e)};
 
+/* ---------- ChatGPT control-room assistant ---------- */
+const GPT_CHAT_KEY='tredo-gpt-chat-v1';
+let gptChat=[];
+try{gptChat=JSON.parse(localStorage.getItem(GPT_CHAT_KEY)||'[]');if(!Array.isArray(gptChat))gptChat=[];}catch(e){gptChat=[];}
+async function loadSharedGptChat(){
+  const base=K.get('gateway').replace(/\/+$/,'');if(!base)return;
+  try{const r=await fetch(base+'/v1/studio/settings',{credentials:'include'});if(!r.ok)return;const j=await r.json();const saved=j.settings?.assistant_chat;if(!saved)return;const parsed=JSON.parse(saved);if(Array.isArray(parsed)){gptChat=parsed.slice(-20);localStorage.setItem(GPT_CHAT_KEY,JSON.stringify(gptChat));renderGptChat();}}
+  catch(e){$('gptChatNote').textContent='تعذر تحميل سجل المحادثة المشترك؛ بقي السجل المحلي.';}
+}
+async function saveSharedGptChat(){
+  const base=K.get('gateway').replace(/\/+$/,'');if(!base)return;
+  try{const r=await fetch(base+'/v1/studio/settings',{method:'POST',credentials:'include',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({assistant_chat:JSON.stringify(gptChat.slice(-20))})});if(!r.ok)throw new Error('HTTP '+r.status);}
+  catch(e){$('gptChatNote').textContent='تعذر حفظ سجل المحادثة على الخادم؛ النسخة المحلية محفوظة.';}
+}
+function renderGptChat(){
+  const box=$('gptChatLog');box.replaceChildren();
+  if(!gptChat.length){box.append(el('div',{cls:'empty',text:'ابدأ محادثة مع مساعد تريدو. مثال: حلّل أداء الأسبوع واقترح 3 خطوات عملية.'}));return;}
+  for(const m of gptChat){const node=el('div',{cls:'chat-msg '+(m.role==='user'?'user':'assistant')},[el('b',{text:m.role==='user'?'أنت':'ChatGPT'}),document.createTextNode(m.content)]);box.append(node);}
+  box.scrollTop=box.scrollHeight;
+}
+function gptDashboardContext(){
+  const statusCounts={};
+  for(const l of (S.leads||[])){const k=l.status||'غير محدد';statusCounts[k]=(statusCounts[k]||0)+1;}
+  const recentMetrics=(S.metrics||[]).slice(0,8).map(m=>({week:m.week,views:num(m.views),visits:num(m.visits),likes:num(m.likes),comments:num(m.comments),shares:num(m.shares),followers:num(m.followers),telegram_joins:num(m.tg)}));
+  return JSON.stringify({
+    brand_identity:(S.brand||'غير مضافة').slice(0,5000),
+    lessons:(S.lessons||'').slice(0,3000),
+    crm:{total_leads:(S.leads||[]).length,status_counts:statusCounts},
+    weekly_metrics:recentMetrics,
+    recent_agent_runs:(S.runs||[]).slice(0,5).map(r=>({agent:r.agent,task:(r.task||'').slice(0,180),output:(r.output||'').slice(0,500)}))
+  });
+}
+function extractOpenAIText(data){
+  if(typeof data.output_text==='string'&&data.output_text)return data.output_text;
+  const parts=[];for(const item of (data.output||[])){for(const c of (item.content||[])){if(c.type==='output_text'&&c.text)parts.push(c.text);}}
+  return parts.join('\n').trim();
+}
+$('gptChatSend').addEventListener('click',async()=>{
+  const input=$('gptChatInput').value.trim();if(!input)return;
+  const send=$('gptChatSend');send.disabled=true;$('gptChatNote').textContent='ChatGPT يفكر…';
+  gptChat.push({role:'user',content:input});gptChat=gptChat.slice(-20);renderGptChat();$('gptChatInput').value='';
+  try{
+    const contextData=gptDashboardContext();
+    const history=gptChat.slice(-12).map(m=>({role:m.role==='assistant'?'assistant':'user',content:m.content}));
+    const requestBody={
+      model:'gpt-4.1',
+      instructions:'أنت مساعد تحليلي داخل غرفة تحكم TREDO. أجب بالعربية العراقية الواضحة وبشكل عملي. اعتمد على بيانات اللوحة المرفقة فقط عند الحديث عن أرقام أو عملاء؛ إذا كانت البيانات ناقصة فاذكر ذلك ولا تخترع أرقاماً. قدّم اقتراحات ولا تنفذ أي إجراء خارجي أو تتواصل مع العملاء.',
+      input:'بيانات غرفة التحكم الحالية (ملخص):\n'+contextData+'\n\nالمحادثة:\n'+history.map(m=>(m.role==='user'?'المستخدم: ':'المساعد: ')+m.content).join('\n')
+    };
+    const response=await gatewayRequest('/v1/responses',requestBody);
+    const data=await response.json();const answer=extractOpenAIText(data)||data.error?.message||'ما وصل رد نصي من OpenAI.';
+    gptChat.push({role:'assistant',content:answer});gptChat=gptChat.slice(-20);
+    localStorage.setItem(GPT_CHAT_KEY,JSON.stringify(gptChat));await saveSharedGptChat();$('gptChatNote').textContent='تم الرد.';
+  }catch(e){$('gptChatNote').textContent=errMsg(e);gptChat.push({role:'assistant',content:'تعذر إكمال الطلب: '+(e.message||'خطأ غير معروف')});}
+  finally{localStorage.setItem(GPT_CHAT_KEY,JSON.stringify(gptChat));await saveSharedGptChat();renderGptChat();send.disabled=false;}
+});
+$('gptChatClear').addEventListener('click',()=>{gptChat=[];localStorage.removeItem(GPT_CHAT_KEY);saveSharedGptChat();$('gptChatNote').textContent='بدأنا محادثة جديدة.';renderGptChat();});
+renderGptChat();loadSharedGptChat();window.addEventListener('online',loadSharedGptChat);document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadSharedGptChat()});
+
 /* ---------- ChatGPT images ---------- */
 $('genImg').addEventListener('click',async()=>{$('genImg').disabled=true;$('runNote').textContent='يولّد الصورة…';
   try{const p=await ask('من بريف التصميم هذا، اكتب برومبت صورة وحد بالإنگليزي (أقل من 120 كلمة) لغلاف عمودي 9:16 بدون نصوص داخل الصورة، بهوية TREDO الاحترافية. رجّع البرومبت بس.\n\n'+lastOut.slice(0,3500),null);
@@ -877,34 +959,44 @@ function createWorkspaceDb(localDb){
   async function refresh(c){
     if(c==='leads'){const j=await request('/v1/studio/leads');cache.leads=(j.leads||[]).map(mapLead);}
     if(c==='metrics'){const j=await request('/v1/studio/metrics');cache.metrics=(j.metrics||[]).map(mapMetric);}
-    if(c==='settings'){const j=await request('/v1/studio/settings');Object.assign(settings,j.settings||{});}
+    if(c==='settings'){const j=await request('/v1/studio/settings');Object.assign(settings,j.settings||{});cache.queue=mapQueueSetting(settings.approval_queue);}
     if(c==='runs'){const j=await request('/v1/studio/runs');cache.runs=(j.runs||[]).map(x=>({id:x.id,agent:x.agent_id,task:x.task,output:x.output,status:x.status,createdAt:Date.parse(x.created_at||'')||Date.now()}));}
     if(c==='uploads'){const j=await request('/v1/studio/uploads');cache.uploads=(j.uploads||[]).map(x=>({id:x.id,name:x.file_name,ctype:x.content_type,note:x.note,status:x.status,createdAt:Date.parse(x.created_at||'')||Date.now()}));for(const u of cache.uploads){const local=await localDb.doc('uploads/'+u.id).get();if(local.exists){const localData=local.data();if(localData.assetId)u.assetId=localData.assetId;}}}
     notify();
   }
-  const cache={leads:[],metrics:[],runs:[],uploads:[]};
+  const cache={leads:[],metrics:[],runs:[],uploads:[],queue:[]};
+  function mapQueueSetting(raw){try{const v=JSON.parse(raw||'[]');return Array.isArray(v)?v:[]}catch{return []}}
+
   function query(c,ord,dir,lim){
     const run=()=>{let rows=(cache[c]||[]).slice();if(ord)rows.sort((a,b)=>String(a[ord]||'').localeCompare(String(b[ord]||''))*(dir==='desc'?-1:1));if(lim)rows=rows.slice(0,lim);const docs=rows.map(x=>snap(x.id,x));return{docs,size:docs.length,empty:!docs.length};};
     return{orderBy:(f,d)=>query(c,f,d||'asc',lim),limit:n=>query(c,ord,dir,n),
-      onSnapshot:(next,fail)=>{let active=true;const fn=()=>{if(active)next(run())};listeners.add(fn);refresh(c).then(fn).catch(e=>fail&&fail(e));return()=>{active=false;listeners.delete(fn)};},
-      get:async()=>{await refresh(c);return run();},
+      onSnapshot:(next,fail)=>{let active=true;const fn=()=>{if(active)next(run())};listeners.add(fn);refresh(c==='queue'?'settings':c).then(fn).catch(e=>fail&&fail(e));return()=>{active=false;listeners.delete(fn)};},
+      get:async()=>{await refresh(c==='queue'?'settings':c);return run();},
       add:async v=>{const id=v.id||crypto.randomUUID();
         if(c==='leads')await request('/v1/studio/leads','POST',{id,name:v.name,channel:v.ch,product:v.product,question:v.q,status:v.status});
         else if(c==='runs')await request('/v1/studio/runs','POST',{id,agent_id:v.agent,task:v.task,output:v.output,status:'completed'});
+        else if(c==='queue'){
+          const rows=cache.queue.slice();rows.unshift({...clone(v),id});
+          await request('/v1/studio/settings','POST',{approval_queue:JSON.stringify(rows.slice(0,300))});
+        }
         else if(c==='uploads'){await localDb.doc('uploads/'+id).set(v);await request('/v1/studio/uploads','POST',{id,file_name:v.name,content_type:v.ctype,note:v.note,status:v.status});}
         else throw{message:'الإضافة غير مدعومة لهذا القسم.'};
-        await refresh(c);return doc(c+'/'+id);}
+        await refresh(c==='queue'?'settings':c);return doc(c+'/'+id);}
     };
   }
   function doc(path){const [c,id]=path.split('/');
     return{id,path,get:async()=>{if(c==='settings'){await refresh('settings');const k=id==='brand'?'brand':'lessons';return snap(id,settings[k]===undefined?undefined:{text:settings[k]})}
-      await refresh(c);return snap(id,(cache[c]||[]).find(x=>x.id===id));},
+      await refresh(c==='queue'?'settings':c);return snap(id,(cache[c]||[]).find(x=>x.id===id));},
       set:async v=>{if(c==='settings'){const k=id==='brand'?'brand':'lessons';await request('/v1/studio/settings','POST',{[k]:String(v.text||'')});settings[k]=String(v.text||'');notify();return;}
         if(c==='metrics'){await request('/v1/studio/metrics','POST',{week:v.week,views:v.views,visits:v.visits,likes:v.likes,comments:v.comments,shares:v.shares,followers:v.followers,telegram_joins:v.tg});await refresh(c);return;}
         throw{message:'الحفظ غير مدعوم لهذا القسم.'};},
-      update:async v=>{if(c==='leads'&&Object.prototype.hasOwnProperty.call(v,'status')){await request('/v1/studio/leads/'+encodeURIComponent(id)+'/status','POST',{status:v.status});await refresh(c);return;}if(c==='uploads'&&Object.prototype.hasOwnProperty.call(v,'status')){await request('/v1/studio/uploads/'+encodeURIComponent(id)+'/status','POST',{status:v.status});await refresh(c);return;}throw{message:'التعديل غير مدعوم لهذا القسم.'};},
+      update:async v=>{if(c==='queue'){
+          const rows=cache.queue.map(item=>item.id===id?{...item,...clone(v)}:item);
+          await request('/v1/studio/settings','POST',{approval_queue:JSON.stringify(rows.slice(0,300))});
+          await refresh('settings');return;
+        }if(c==='leads'&&Object.prototype.hasOwnProperty.call(v,'status')){await request('/v1/studio/leads/'+encodeURIComponent(id)+'/status','POST',{status:v.status});await refresh(c);return;}if(c==='uploads'&&Object.prototype.hasOwnProperty.call(v,'status')){await request('/v1/studio/uploads/'+encodeURIComponent(id)+'/status','POST',{status:v.status});await refresh(c);return;}throw{message:'التعديل غير مدعوم لهذا القسم.'};},
       delete:async()=>{throw{message:'الحذف غير متاح من واجهة الخادم حالياً.'};},
-      onSnapshot:(next,fail)=>{let active=true;const fn=()=>{if(!active)return;const value=c==='settings'?(settings[id==='brand'?'brand':'lessons']!==undefined?{text:settings[id==='brand'?'brand':'lessons']}:undefined):(cache[c]||[]).find(x=>x.id===id);next(snap(id,value));};listeners.add(fn);refresh(c==='settings'?'settings':c).then(fn).catch(e=>fail&&fail(e));return()=>{active=false;listeners.delete(fn)};}
+      onSnapshot:(next,fail)=>{let active=true;const fn=()=>{if(!active)return;const value=c==='settings'?(settings[id==='brand'?'brand':'lessons']!==undefined?{text:settings[id==='brand'?'brand':'lessons']}:undefined):(cache[c]||[]).find(x=>x.id===id);next(snap(id,value));};listeners.add(fn);refresh(c==='settings'||c==='queue'?'settings':c).then(fn).catch(e=>fail&&fail(e));return()=>{active=false;listeners.delete(fn)};}
     };
   }
   async function migrateLegacy(data){
@@ -919,13 +1011,29 @@ function createWorkspaceDb(localDb){
     if(Object.keys(payload).length){await request('/v1/studio/settings','POST',payload);copied.settings=Object.keys(payload).length;}
     await refresh('leads');await refresh('metrics');await refresh('settings');await refresh('runs');await refresh('uploads');return copied;
   }
-  return{collection:c=>['leads','metrics','runs','uploads'].includes(c)?query(c):localDb.collection(c),doc:p=>p.startsWith('settings/')?doc(p):localDb.doc(p),migrateLegacy};
+  async function syncNow(){
+    for(const c of ['leads','metrics','settings','runs','uploads']) await refresh(c);
+    return true;
+  }
+  return{collection:c=>['leads','metrics','runs','uploads','queue'].includes(c)?query(c):localDb.collection(c),doc:p=>p.startsWith('settings/')?doc(p):p.startsWith('queue/')?doc(p):localDb.doc(p),migrateLegacy,syncNow};
 }
 
 /* ---------- boot ---------- */
 renderTeams();renderRuns();renderQueue();renderUploads();renderLeads();renderMetrics();
 (async()=>{
   db=createWorkspaceDb(store.db);sample=localSample;assets=localAssets;
+  let syncBusy=false;
+  const syncSharedData=async()=>{
+    if(syncBusy||document.hidden||!navigator.onLine)return;
+    syncBusy=true;
+    try{await db.syncNow();$('status').textContent='متزامن مع غرفة التحكم · '+new Date().toLocaleTimeString('ar-IQ',{hour:'2-digit',minute:'2-digit'});}
+    catch(e){$('status').textContent='تعذر تحديث البيانات · '+(e.message||'تحقق من الاتصال');}
+    finally{syncBusy=false;}
+  };
+  window.addEventListener('online',syncSharedData);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncSharedData();});
+  setInterval(syncSharedData,20000);
+
   if(!K.get('gateway'))banner('اربط بوابة الذكاء الاصطناعي الآمنة من تبويب «الإعدادات» حتى تشتغل الوكلاء.');
   const ok=()=>{updStatus();if(K.get('gateway'))banner('')};
   const fail=e=>banner(errMsg(e));
