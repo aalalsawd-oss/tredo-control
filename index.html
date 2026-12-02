@@ -675,7 +675,7 @@ function renderLeads(){const tb=$('leads'),all=S.leads,rows=leadRows(),count=s=>
 $('leadClearFilters').addEventListener('click',()=>{['leadSearch','leadFilterChannel','leadFilterProduct','leadFilterStatus'].forEach(id=>$(id).value='');renderLeads();});
 $('leadExport').addEventListener('click',()=>{const rows=leadRows();if(!rows.length){$('leadResultCount').textContent='ماكو بيانات للتصدير.';return;}
   const cols=[['التاريخ',l=>new Date(l.createdAt).toLocaleString('en-GB')],['الاسم',l=>l.name],['القناة',l=>l.ch],['المنتج',l=>l.product],['السؤال',l=>l.q],['الحالة',l=>l.status]];
-  const cell=v=>{let s=String(v??'');if(/^[=+\\-@\\t\\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+  const cell=v=>{let s=String(v??'');if(['=','+','-','@','\t','\r'].includes(s[0]))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
   const csv='\\uFEFF'+[cols.map(x=>cell(x[0])).join(','),...rows.map(l=>cols.map(x=>cell(x[1](l))).join(','))].join('\\r\\n');
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'})),a=document.createElement('a');a.href=url;a.download='tredo-customers-'+today()+'.csv';document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);
 });
