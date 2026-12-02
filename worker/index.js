@@ -167,7 +167,7 @@ export default {
         return withCors(json({ ok: true, id }, 201), cors);
       }
 
-      const uploadStatus = studioUrl.pathname.match(/^\\/v1\\/studio\\/uploads\\/([^/]+)\\/status$/);
+      const uploadStatus = studioUrl.pathname.match(/^\/v1\/studio\/uploads\/([^/]+)\/status$/);
       if (uploadStatus && request.method === "POST") {
         let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
         const status = String(body.status || "").slice(0, 40);
