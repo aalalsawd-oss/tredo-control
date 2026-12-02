@@ -92,7 +92,7 @@ export default {
         const question = String(body.question || "").slice(0, 3000);
         const status = String(body.status || "جديد").slice(0, 40);
         if (!name && !question) return withCors(safeError("Name or question is required.", 400), cors);
-        await db.prepare("INSERT INTO leads (id, owner_email, name, channel, product, question, status) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, owner, name, channel, product, question, status).run();
+        await db.prepare("INSERT INTO leads (id, owner_email, name, channel, product, question, status) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, channel=excluded.channel, product=excluded.product, question=excluded.question, status=excluded.status, updated_at=CURRENT_TIMESTAMP WHERE leads.owner_email=excluded.owner_email").bind(id, owner, name, channel, product, question, status).run();
         return withCors(json({ ok: true, id }, 201), cors);
       }
       const leadStatus = studioUrl.pathname.match(/^\/v1\/studio\/leads\/([^/]+)\/status$/);
