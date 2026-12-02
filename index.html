@@ -991,13 +991,29 @@ function createWorkspaceDb(localDb){
     if(Object.keys(payload).length){await request('/v1/studio/settings','POST',payload);copied.settings=Object.keys(payload).length;}
     await refresh('leads');await refresh('metrics');await refresh('settings');await refresh('runs');await refresh('uploads');return copied;
   }
-  return{collection:c=>['leads','metrics','runs','uploads'].includes(c)?query(c):localDb.collection(c),doc:p=>p.startsWith('settings/')?doc(p):localDb.doc(p),migrateLegacy};
+  async function syncNow(){
+    for(const c of ['leads','metrics','settings','runs','uploads']) await refresh(c);
+    return true;
+  }
+  return{collection:c=>['leads','metrics','runs','uploads'].includes(c)?query(c):localDb.collection(c),doc:p=>p.startsWith('settings/')?doc(p):localDb.doc(p),migrateLegacy,syncNow};
 }
 
 /* ---------- boot ---------- */
 renderTeams();renderRuns();renderQueue();renderUploads();renderLeads();renderMetrics();
 (async()=>{
   db=createWorkspaceDb(store.db);sample=localSample;assets=localAssets;
+  let syncBusy=false;
+  const syncSharedData=async()=>{
+    if(syncBusy||document.hidden||!navigator.onLine)return;
+    syncBusy=true;
+    try{await db.syncNow();$('status').textContent='متزامن مع غرفة التحكم · '+new Date().toLocaleTimeString('ar-IQ',{hour:'2-digit',minute:'2-digit'});}
+    catch(e){$('status').textContent='تعذر تحديث البيانات · '+(e.message||'تحقق من الاتصال');}
+    finally{syncBusy=false;}
+  };
+  window.addEventListener('online',syncSharedData);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncSharedData();});
+  setInterval(syncSharedData,20000);
+
   if(!K.get('gateway'))banner('اربط بوابة الذكاء الاصطناعي الآمنة من تبويب «الإعدادات» حتى تشتغل الوكلاء.');
   const ok=()=>{updStatus();if(K.get('gateway'))banner('')};
   const fail=e=>banner(errMsg(e));
