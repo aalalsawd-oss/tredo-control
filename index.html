@@ -660,13 +660,32 @@ function renderLeads(){const tb=$('leads'),all=S.leads,rows=leadRows(),count=s=>
     const notesInput=el('textarea',{placeholder:'ملاحظات التواصل، اعتراضات العميل، احتياجه…'});notesInput.value=l.profile?.notes||'';notesInput.style.minHeight='78px';
     const save=el('button',{cls:'btn main',type:'button',text:'حفظ ملف العميل'}),msg=el('span',{cls:'note',text:l.profile?.updated_at?'آخر تحديث: '+fmtDate(Date.parse(l.profile.updated_at)||Date.now()):'بعده ماكو ملف متابعة'});
     const label=(t,field)=>el('label',{},[document.createTextNode(t),field]);
-    const panel=el('div',{cls:'box'},[el('h3',{text:'ملف متابعة — '+l.name}),el('div',{cls:'grid'},[label('درجة الاهتمام',scoreSel),label('مستوى الاهتمام',interestSel),label('موعد المتابعة القادم',dateInput)]),label('ملاحظات داخلية',notesInput),el('div',{cls:'row'},[save,msg])]);
+    const profilePanel=el('div',{cls:'box'},[el('h3',{text:'ملف متابعة — '+l.name}),el('div',{cls:'grid'},[label('درجة الاهتمام',scoreSel),label('مستوى الاهتمام',interestSel),label('موعد المتابعة القادم',dateInput)]),label('ملاحظات داخلية',notesInput),el('div',{cls:'row'},[save,msg])]);
+    const typeSel=el('select');['مكالمة','رسالة','اجتماع','متابعة دفع','ملاحظة'].forEach(v=>typeSel.append(el('option',{value:v,text:v})));
+    const followDate=el('input',{type:'datetime-local'});followDate.value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
+    const followNote=el('textarea',{placeholder:'شنو صار بالمتابعة؟ شنو كان رد العميل؟ شنو الخطوة القادمة؟'});followNote.style.minHeight='70px';
+    const addFollow=el('button',{cls:'btn main',type:'button',text:'إضافة سجل متابعة'}),followMsg=el('span',{cls:'note'});
+    const history=el('div',{cls:'stack'});
+    const renderHistory=items=>{history.replaceChildren();if(!items?.length){history.append(el('p',{cls:'note',text:'ماكو متابعات مسجلة لهذا العميل بعد.'}));return;}
+      items.forEach(item=>history.append(el('div',{cls:'box'},[el('div',{cls:'row'},[el('strong',{text:item.type||'متابعة'}),el('span',{cls:'note',text:fmtDate(Date.parse(item.occurred_at)||Date.now())})]),el('p',{text:item.note||''})])));
+    };
+    renderHistory(l.profile?.followups||[]);
+    const followPanel=el('div',{cls:'box'},[el('h3',{text:'سجل المتابعة'}),el('div',{cls:'grid'},[label('نوع المتابعة',typeSel),label('تاريخ ووقت المتابعة',followDate)]),label('تفاصيل المتابعة',followNote),el('div',{cls:'row'},[addFollow,followMsg]),el('h4',{text:'السجل السابق'}),history]);
+    const panel=el('div',{cls:'stack'},[profilePanel,followPanel]);
     const detail=el('tr');detail.append(el('td',{colspan:'7'},[panel]));detail.hidden=true;
     profileBtn.addEventListener('click',()=>{detail.hidden=!detail.hidden;profileBtn.textContent=detail.hidden?'ملف العميل':'إخفاء الملف';});
     save.addEventListener('click',async()=>{save.disabled=true;msg.textContent='يحفظ…';try{
       await request('/v1/studio/leads/'+encodeURIComponent(l.id)+'/profile','POST',{score:Number(scoreSel.value),interest:interestSel.value,next_followup:dateInput.value,notes:notesInput.value});
       msg.textContent='انحفظ ملف العميل.';await refresh('leads');
     }catch(e){msg.textContent=errMsg(e)}finally{save.disabled=false}});
+    addFollow.addEventListener('click',async()=>{if(!followNote.value.trim()){followMsg.textContent='اكتب تفاصيل المتابعة أولاً.';return;}
+      addFollow.disabled=true;followMsg.textContent='يحفظ…';try{
+        const occurred=followDate.value?new Date(followDate.value).toISOString():new Date().toISOString();
+        const result=await request('/v1/studio/leads/'+encodeURIComponent(l.id)+'/followups','POST',{type:typeSel.value,note:followNote.value,occurred_at:occurred});
+        l.profile=l.profile||{};l.profile.followups=result.followups||[result.followup,...(l.profile.followups||[])];
+        followNote.value='';renderHistory(l.profile.followups);followMsg.textContent='انضافت المتابعة للسجل.';
+      }catch(e){followMsg.textContent=errMsg(e)}finally{addFollow.disabled=false}
+    });
     output.push(row,detail);
   });
   tb.replaceChildren(...output);
