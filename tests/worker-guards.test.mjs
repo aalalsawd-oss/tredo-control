@@ -58,3 +58,21 @@ test("CORS preflight allows PATCH and DELETE for the studio", async () => {
   assert.match(methods, /PATCH/);
   assert.match(methods, /DELETE/);
 });
+
+test("POST /edit and /delete aliases work without a CORS preflight", async () => {
+  const del = fakeDb("pending_approval");
+  const r1 = await call("/v1/studio/posts/p1/delete", del);
+  assert.equal(r1.status, 200);
+  assert.equal(del.writes.filter((q) => /DELETE FROM posts/i.test(q)).length, 1);
+  const edit = fakeDb("pending_approval");
+  const r2 = await call("/v1/studio/posts/p1/edit", edit);
+  assert.equal(r2.status, 200);
+  assert.equal(edit.writes.filter((q) => /UPDATE posts SET account_id/i.test(q)).length, 1);
+});
+test("alias keeps the pending-only rule for edits", async () => {
+  assert.equal((await call("/v1/studio/posts/p1/edit", fakeDb("published"))).status, 409);
+});
+test("plain DELETE and PATCH still work", async () => {
+  assert.equal((await call("/v1/studio/posts/p1", fakeDb("pending_approval"), "DELETE")).status, 200);
+  assert.equal((await worker.fetch(new Request("https://gw.example/v1/studio/posts/p1", { method: "PATCH", body: "{}" }), env(fakeDb("pending_approval")), ctx)).status, 200);
+});

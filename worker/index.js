@@ -258,8 +258,10 @@ export default {
         await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action, details_json) VALUES (?, ?, 'post', ?, 'post_created', ?)").bind(crypto.randomUUID(), email.toLowerCase(), id, JSON.stringify({ status: "pending_approval" })).run();
         return withCors(json({ ok: true, id, status: "pending_approval" }, 201), cors);
       }
-      const deleteMatch = studioUrl.pathname.match(/^\/v1\/studio\/posts\/([^/]+)$/);
-      if (deleteMatch && request.method === "DELETE") {
+      // "/delete" and "/edit" POST aliases exist because Cloudflare Access blocks CORS preflights,
+      // and DELETE/PATCH always need one from a browser on another origin.
+      const deleteMatch = studioUrl.pathname.match(/^\/v1\/studio\/posts\/([^/]+?)(\/delete)?$/);
+      if (deleteMatch && ((request.method === "DELETE" && !deleteMatch[2]) || (request.method === "POST" && deleteMatch[2]))) {
         const postId = deleteMatch[1];
         const post = await db.prepare("SELECT id FROM posts WHERE id = ? AND owner_email = ?").bind(postId, email.toLowerCase()).first();
         if (!post) return withCors(safeError("Post not found.", 404), cors);
@@ -267,8 +269,8 @@ export default {
         await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action) VALUES (?, ?, 'post', ?, 'post_deleted')").bind(crypto.randomUUID(), email.toLowerCase(), postId).run();
         return withCors(json({ ok: true, id: postId, deleted: true }), cors);
       }
-      const editMatch = studioUrl.pathname.match(/^\/v1\/studio\/posts\/([^/]+)$/);
-      if (editMatch && request.method === "PATCH") {
+      const editMatch = studioUrl.pathname.match(/^\/v1\/studio\/posts\/([^/]+?)(\/edit)?$/);
+      if (editMatch && ((request.method === "PATCH" && !editMatch[2]) || (request.method === "POST" && editMatch[2]))) {
         let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
         const postId = editMatch[1];
         const existing = await db.prepare("SELECT id, status FROM posts WHERE id = ? AND owner_email = ?").bind(postId, email.toLowerCase()).first();
