@@ -80,7 +80,7 @@ export default {
 
       // Leads: server-side source of truth for the CRM list.
       if (studioUrl.pathname === "/v1/studio/leads" && request.method === "GET") {
-        const result = await db.prepare("SELECT id, name, channel, product, question, status, created_at, updated_at FROM leads WHERE owner_email = ? ORDER BY created_at DESC LIMIT 1000").bind(owner).all();
+        const result = await db.prepare("SELECT l.id, l.name, l.channel, l.product, l.question, l.status, l.created_at, l.updated_at, (SELECT value_text FROM workspace_settings WHERE owner_email = l.owner_email AND setting_key = 'lead_profile:' || l.id LIMIT 1) AS profile_json FROM leads l WHERE l.owner_email = ? ORDER BY l.created_at DESC LIMIT 1000").bind(owner).all();
         return withCors(json({ ok: true, leads: result.results || [] }, 200, { "Cache-Control": "no-store" }), cors);
       }
       if (studioUrl.pathname === "/v1/studio/leads" && request.method === "POST") {
@@ -94,6 +94,22 @@ export default {
         if (!name && !question) return withCors(safeError("Name or question is required.", 400), cors);
         await db.prepare("INSERT INTO leads (id, owner_email, name, channel, product, question, status) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, channel=excluded.channel, product=excluded.product, question=excluded.question, status=excluded.status, updated_at=CURRENT_TIMESTAMP WHERE leads.owner_email=excluded.owner_email").bind(id, owner, name, channel, product, question, status).run();
         return withCors(json({ ok: true, id }, 201), cors);
+      }
+      const leadProfile = studioUrl.pathname.match(/^\\/v1\\/studio\\/leads\\/([^/]+)\\/profile$/);
+      if (leadProfile && request.method === "POST") {
+        let body; try { body = await request.json(); } catch { return withCors(safeError("Invalid JSON.", 400), cors); }
+        const lead = await db.prepare("SELECT id FROM leads WHERE id = ? AND owner_email = ?").bind(leadProfile[1], owner).first();
+        if (!lead) return withCors(safeError("Lead not found.", 404), cors);
+        const profile = {
+          interest: String(body.interest || "متوسط").slice(0, 30),
+          score: Math.max(1, Math.min(5, Math.floor(Number(body.score) || 3))),
+          next_followup: String(body.next_followup || "").slice(0, 10),
+          notes: String(body.notes || "").slice(0, 3000),
+          updated_at: new Date().toISOString()
+        };
+        await db.prepare("INSERT INTO workspace_settings (owner_email, setting_key, value_text, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(owner_email, setting_key) DO UPDATE SET value_text=excluded.value_text, updated_at=CURRENT_TIMESTAMP")
+          .bind(owner, "lead_profile:" + leadProfile[1], JSON.stringify(profile)).run();
+        return withCors(json({ ok: true, profile }), cors);
       }
       const leadStatus = studioUrl.pathname.match(/^\/v1\/studio\/leads\/([^/]+)\/status$/);
       if (leadStatus && request.method === "POST") {
