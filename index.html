@@ -797,7 +797,7 @@ function createWorkspaceDb(localDb){
     if(c==='metrics'){const j=await request('/v1/studio/metrics');cache.metrics=(j.metrics||[]).map(mapMetric);}
     if(c==='settings'){const j=await request('/v1/studio/settings');Object.assign(settings,j.settings||{});}
     if(c==='runs'){const j=await request('/v1/studio/runs');cache.runs=(j.runs||[]).map(x=>({id:x.id,agent:x.agent_id,task:x.task,output:x.output,status:x.status,createdAt:Date.parse(x.created_at||'')||Date.now()}));}
-    if(c==='uploads'){const j=await request('/v1/studio/uploads');cache.uploads=(j.uploads||[]).map(x=>({id:x.id,name:x.file_name,ctype:x.content_type,note:x.note,status:x.status,createdAt:Date.parse(x.created_at||'')||Date.now()}));for(const u of cache.uploads){const local=await localDb.doc('uploads/'+u.id).get();if(local.exists)Object.assign(u,local.data());}}
+    if(c==='uploads'){const j=await request('/v1/studio/uploads');cache.uploads=(j.uploads||[]).map(x=>({id:x.id,name:x.file_name,ctype:x.content_type,note:x.note,status:x.status,createdAt:Date.parse(x.created_at||'')||Date.now()}));for(const u of cache.uploads){const local=await localDb.doc('uploads/'+u.id).get();if(local.exists){const localData=local.data();if(localData.assetId)u.assetId=localData.assetId;}}}
     notify();
   }
   const cache={leads:[],metrics:[],runs:[],uploads:[]};
