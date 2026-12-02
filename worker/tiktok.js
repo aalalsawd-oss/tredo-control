@@ -371,7 +371,7 @@ export async function handleTikTok(request, env, ctx, cors) {
     await db.prepare("INSERT INTO tiktok_invites (id, owner_email, label, token_hash, reconnect_account_id, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
       .bind(id, email, label, await sha256Hex(token), reconnectId, expiresAt).run();
     await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action, details_json) VALUES (?, ?, 'tiktok_invite', ?, 'tiktok_invite_created', ?)")
-      .bind(crypto.randomUUID(), email, id, JSON.stringify({ label, reconnect: Boolean(reconnectId) })).run();
+      .bind(crypto.randomUUID(), email, id, JSON.stringify({ reconnect: Boolean(reconnectId) })).run();
     // The link is shown once; only its hash is stored.
     return reply({ ok: true, invite: { id, label, expires_at: expiresAt, reconnect_account_id: reconnectId, url: url.origin + "/v1/tiktok/public/start?invite=" + token } }, 201);
   }

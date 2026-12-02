@@ -16,6 +16,8 @@
 
 10. **تكامل TikTok الرسمي (Login Kit OAuth v2 + Display API)** — كود جاهز، غير مفعّل ولم يُنشر: `worker/tiktok.js`، مهاجرة `0004_tiktok_oauth.sql` (إضافة جداول فقط)، تبويب "ربط TikTok" (`tiktok-accounts.html`)، 13 اختبار (`tests/tiktok.test.mjs`)، والتوثيق `docs/tiktok-setup.md`. التوكنات مشفّرة AES-GCM ولا تُعاد من أي مسار. النشر عبر TikTok غير منفّذ (`publishingReady=false`). يحتاج لتفعيله: تطبيق TikTok + أسرار Worker + migration + Access Bypass لمسار `/v1/tiktok/public/*` + موافقتك.
 
+11. **صفحات الخصوصية والشروط لتطبيق TikTok:** `privacy.html` و`terms.html` (عربي + إنكليزي)، مربوطة من صفحة "ربط TikTok". تظهر على GitHub Pages بعد الدمج.
+
 ## لم يتغير (حسب طلبك)
 - لا ربط فعلي لحسابات التواصل، لا نشر ولا مراسلات تلقائية.
 - لا دمج ولا نشر على الإنتاج بدون موافقتك. المهاجرة 0004 غير مطبّقة على D1.

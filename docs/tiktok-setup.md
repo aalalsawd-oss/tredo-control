@@ -48,7 +48,7 @@
 
 ### أ) تطبيق TikTok (developers.tiktok.com)
 1. سجّل دخول بحساب المنظمة → **Manage apps → Connect an app** (يفضّل Organization).
-2. تفاصيل التطبيق: الاسم **TREDO**، الأيقونة، التصنيف، الوصف. TikTok يطلب أيضاً **Terms of Service URL** و**Privacy Policy URL** وتحقق ملكية الدومين، وبيطلب **فيديو توضيحي (demo)** عند المراجعة. *(صفحات الخصوصية والشروط غير موجودة بالمستودع، أكدر أصيغ مسودتها إذا تريد.)*
+2. تفاصيل التطبيق: الاسم **TREDO**، الأيقونة، التصنيف، الوصف. TikTok يطلب أيضاً **Terms of Service URL** و**Privacy Policy URL** وتحقق ملكية الدومين، وبيطلب **فيديو توضيحي (demo)** عند المراجعة. الصفحات جاهزة بالمستودع: `privacy.html` و`terms.html` (عربي + إنكليزي). تشتغل روابطها على GitHub Pages بعد دمج الـ PR: `https://aalalsawd-oss.github.io/tredo-control/privacy.html` و`.../terms.html`. TikTok يطلب إثبات ملكية الدومين/الـ URL prefix، ومن الأسهل أن يكون الـ prefix هو `https://aalalsawd-oss.github.io/tredo-control/`.
 3. من **Products** أضف: **Login Kit** و**Display API**.
 4. **Redirect URI** (Login Kit → Web) بالضبط:
    `https://tredo-ai-gateway.aalalsawd.workers.dev/v1/tiktok/public/callback`
