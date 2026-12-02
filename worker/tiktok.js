@@ -360,6 +360,61 @@ export async function syncAllConnected(env) {
   return { skipped: false, synced, failed };
 }
 
+// ---------- automatic reports + approval inbox ----------
+const isoDay = d => new Date(d).toISOString().slice(0, 10);
+export function reportKey(period, now = new Date()) {
+  const d = new Date(now);
+  if (period === "daily") return isoDay(d);
+  if (period === "monthly") return isoDay(d).slice(0, 7);
+  const dow = (d.getUTCDay() + 6) % 7; // Monday = 0
+  return isoDay(new Date(d.getTime() - dow * 86400000)); // week starts Monday (UTC)
+}
+function reportHeadline(overview) {
+  const cmp = overview.comparison, rs = overview.reports;
+  const name = id => rs.find(r => r.account.id === id)?.account.name || null;
+  return {
+    accounts: rs.length, tracked_videos: rs.reduce((s, r) => s + r.totals.tracked_videos, 0), total_views: rs.reduce((s, r) => s + r.totals.views, 0),
+    best_account: name(cmp.best_overall), most_active: name(cmp.most_active), declining: cmp.declining.map(d => d.name),
+    flags: rs.reduce((s, r) => s + r.flags.length, 0), goals_achieved: overview.goals.filter(g => g.status === "achieved").length, goals_total: overview.goals.length
+  };
+}
+/** Create the report of `period` for this owner if it does not exist yet. Returns the row id or null when it already existed. */
+export async function createReport(db, owner, period, now = new Date()) {
+  const key = reportKey(period, now);
+  const exists = await db.prepare("SELECT id FROM tiktok_reports WHERE owner_email = ? AND period = ? AND period_key = ?").bind(owner, period, key).first();
+  if (exists) return null;
+  const overview = await buildOverview(db, owner, period, now);
+  if (!overview.reports.length) return null;
+  const id = crypto.randomUUID();
+  const headline = reportHeadline(overview);
+  await db.prepare("INSERT OR IGNORE INTO tiktok_reports (id, owner_email, period, period_key, headline_json, summary_json) VALUES (?, ?, ?, ?, ?, ?)").bind(id, owner, period, key, JSON.stringify(headline), JSON.stringify({ headline, overview })).run();
+  await db.prepare("DELETE FROM tiktok_reports WHERE owner_email = ? AND period = ? AND id NOT IN (SELECT id FROM tiktok_reports WHERE owner_email = ? AND period = ? ORDER BY generated_at DESC LIMIT 60)").bind(owner, period, owner, period).run();
+  return id;
+}
+/** Cron entry: daily every day; weekly on Monday (or when none exists yet); monthly on the 1st (or when none exists yet). Never throws. */
+export async function generateDueReports(env, now = new Date()) {
+  if (!env.TREDO_DB) return { created: 0 };
+  const db = env.TREDO_DB;
+  let created = 0;
+  try {
+    const owners = (await db.prepare("SELECT DISTINCT owner_email FROM tiktok_accounts WHERE status = 'connected'").all()).results || [];
+    for (const { owner_email: owner } of owners) {
+      for (const period of ["daily", "weekly", "monthly"]) {
+        const due = period === "daily" || (period === "weekly" && now.getUTCDay() === 1) || (period === "monthly" && now.getUTCDate() === 1)
+          || !(await db.prepare("SELECT 1 AS x FROM tiktok_reports WHERE owner_email = ? AND period = ?").bind(owner, period).first());
+        if (due && await createReport(db, owner, period, now)) created++;
+      }
+    }
+  } catch { /* reports are best-effort; the next tick retries */ }
+  return { created };
+}
+/** What the cron runs: sync accounts (throttled) then generate any report that is due. */
+export async function runScheduledTikTok(env) {
+  const synced = await syncAllConnected(env).catch(() => ({ synced: 0, failed: 0 }));
+  const reports = await generateDueReports(env).catch(() => ({ created: 0 }));
+  return { synced, reports };
+}
+
 async function loadAnalyticsData(db, email, accountId) {
   const accounts = (await db.prepare("SELECT " + PUBLIC_COLUMNS + " FROM tiktok_accounts WHERE owner_email = ?" + (accountId ? " AND id = ?" : "") + " ORDER BY created_at ASC").bind(...(accountId ? [email, accountId] : [email])).all()).results || [];
   const out = [];
@@ -482,6 +537,34 @@ export async function handleTikTok(request, env, ctx, cors) {
     return reply({ ok: true, deleted: r.meta?.changes ?? 0 });
   }
 
+  // ---------- automatic reports + approvals ----------
+  if (path === "/v1/tiktok/reports" && request.method === "GET") {
+    const status = ["pending", "approved", "rejected"].includes(url.searchParams.get("status")) ? url.searchParams.get("status") : null;
+    const rows = (await db.prepare("SELECT id, period, period_key, generated_at, status, decided_at, decision_note, headline_json FROM tiktok_reports WHERE owner_email = ?" + (status ? " AND status = ?" : "") + " ORDER BY generated_at DESC LIMIT 60").bind(...(status ? [email, status] : [email])).all()).results || [];
+    const pending = (await db.prepare("SELECT COUNT(*) AS n FROM tiktok_reports WHERE owner_email = ? AND status = 'pending'").bind(email).first())?.n || 0;
+    return reply({ ok: true, pending, reports: rows.map(r => { let h = null; try { h = JSON.parse(r.headline_json); } catch {} const { headline_json, ...rest } = r; return { ...rest, headline: h }; }) });
+  }
+  if (path === "/v1/tiktok/reports/generate" && request.method === "POST") {
+    let body; try { body = await request.json(); } catch { body = {}; }
+    const p = PERIODS.includes(body?.period) ? body.period : "weekly";
+    const id = await createReport(db, email, p);
+    return reply({ ok: true, created: Boolean(id), id, note: id ? null : "تقرير هذه الفترة موجود أصلاً أو لا توجد حسابات." }, id ? 201 : 200);
+  }
+  const reportOne = path.match(/^\/v1\/tiktok\/reports\/([^/]+)(?:\/(decision))?$/);
+  if (reportOne && !["generate"].includes(reportOne[1])) {
+    const row = await db.prepare("SELECT id, period, period_key, generated_at, status, decided_at, decision_note, summary_json FROM tiktok_reports WHERE id = ? AND owner_email = ?").bind(reportOne[1], email).first();
+    if (!row) return reply({ error: { message: "Report not found." } }, 404);
+    if (!reportOne[2] && request.method === "GET") { const { summary_json, ...meta } = row; let data = {}; try { data = JSON.parse(summary_json); } catch {} return reply({ ok: true, report: { ...meta, ...data } }); }
+    if (reportOne[2] === "decision" && request.method === "POST") {
+      let body; try { body = await request.json(); } catch { body = {}; }
+      const decision = body?.decision === "approve" ? "approved" : body?.decision === "reject" ? "rejected" : null;
+      if (!decision) return reply({ error: { message: "decision must be approve or reject." } }, 400);
+      await db.prepare("UPDATE tiktok_reports SET status = ?, decided_at = CURRENT_TIMESTAMP, decision_note = ? WHERE id = ? AND owner_email = ?").bind(decision, String(body?.note || "").slice(0, 500), row.id, email).run();
+      await db.prepare("INSERT INTO activity_log (id, owner_email, entity_type, entity_id, action, details_json) VALUES (?, ?, 'tiktok_report', ?, ?, ?)").bind(crypto.randomUUID(), email, row.id, "tiktok_report_" + decision, JSON.stringify({ period: row.period, period_key: row.period_key })).run();
+      return reply({ ok: true, id: row.id, status: decision });
+    }
+  }
+
   // ---------- analytics ----------
   const period = PERIODS.includes(url.searchParams.get("period")) ? url.searchParams.get("period") : "weekly";
   if (path === "/v1/tiktok/analytics" && request.method === "GET") return reply(await buildOverview(db, email, period));
@@ -494,7 +577,10 @@ export async function handleTikTok(request, env, ctx, cors) {
       const a = analyzeComments(rows.map(x => x.text));
       commentText += "\nتعليقات مستوردة يدوياً لحساب " + r.account.name + " (" + a.total + " تعليق، ليست من TikTok API): مشاعر موجب " + a.sentiment.positive_pct + "% / سلبي " + a.sentiment.negative_pct + "% | أسئلة متكررة: " + a.questions.slice(0, 5).map(q => "«" + q.text.slice(0, 70) + "»×" + q.count).join(" ؛ ") + " | مواضيع: " + a.topics.slice(0, 8).map(t => t.word + "(" + t.count + ")").join("، ") + " | أمثلة: " + rows.slice(0, 12).map(x => "«" + x.text.slice(0, 90) + "»").join(" ");
     }
-    return reply({ ok: true, period, accounts: overview.reports.length, text: overview.reports.length ? (aiContext(overview, overview.goals) + commentText).slice(0, 9000) : "لا توجد حسابات TikTok مرتبطة بعد، لذلك لا توجد بيانات TikTok لتحليلها." });
+    let planText = "";
+    const plan = await db.prepare("SELECT period_key, summary_json FROM tiktok_reports WHERE owner_email = ? AND period = 'weekly' AND status = 'approved' ORDER BY decided_at DESC LIMIT 1").bind(email).first();
+    if (plan) { try { const o = JSON.parse(plan.summary_json).overview; planText = "\nالخطة الأسبوعية التي وافق عليها المدير (أسبوع " + plan.period_key + "): " + o.reports.map(r => r.account.name + ": " + r.insights.next_week.slice(0, 4).join(" • ")).join(" || "); } catch {} }
+    return reply({ ok: true, period, accounts: overview.reports.length, text: overview.reports.length ? (aiContext(overview, overview.goals) + planText + commentText).slice(0, 9000) : "لا توجد حسابات TikTok مرتبطة بعد، لذلك لا توجد بيانات TikTok لتحليلها." });
   }
   const reportMatch = path.match(/^\/v1\/tiktok\/accounts\/([^/]+)\/report$/);
   if (reportMatch && request.method === "GET") {

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import worker from "../worker/index.js";
-import { b64urlEncode, encryptToken, syncAllConnected } from "../worker/tiktok.js";
+import { b64urlEncode, encryptToken, syncAllConnected, reportKey, generateDueReports, createReport, runScheduledTikTok } from "../worker/tiktok.js";
 import { analyzeComments, buildAccountReport, compareAccounts, goalProgress, engagementRate, rankVideos, analyzeContent, snapshotDelta, aiContext, durationBucket, hashtagsOf } from "../worker/tiktok-analytics.js";
 
 const NOW = new Date("2026-12-02T12:00:00Z");
@@ -113,7 +113,7 @@ const ORIGIN = "https://gw.example", GH = "https://aalalsawd-oss.github.io";
 function makeDb() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("CREATE TABLE activity_log (id TEXT PRIMARY KEY, owner_email TEXT, entity_type TEXT, entity_id TEXT, action TEXT, details_json TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
-  for (const f of ["0004_tiktok_oauth.sql", "0005_tiktok_analytics.sql", "0006_tiktok_comments.sql"]) sqlite.exec(readFileSync(new URL("../worker/migrations/" + f, import.meta.url), "utf8"));
+  for (const f of ["0004_tiktok_oauth.sql", "0005_tiktok_analytics.sql", "0006_tiktok_comments.sql", "0007_tiktok_reports.sql"]) sqlite.exec(readFileSync(new URL("../worker/migrations/" + f, import.meta.url), "utf8"));
   return { sqlite, prepare(sql) { let a = []; const st = { bind(...x) { a = x; return st; }, async first() { return sqlite.prepare(sql).get(...a) ?? null; }, async all() { return { results: sqlite.prepare(sql).all(...a) }; }, async run() { const r = sqlite.prepare(sql).run(...a); return { meta: { changes: Number(r.changes) } }; } }; return st; } };
 }
 const KEY = b64urlEncode(crypto.getRandomValues(new Uint8Array(32)));
@@ -236,4 +236,54 @@ test("comment import route: dedupes, limits, isolates by account/owner, feeds AI
   assert.equal(cleared.deleted, 4);
   assert.equal((await (await call("/v1/tiktok/comments/analysis?account_id=acc1", e)).json()).analysis.total, 0);
   assert.equal((await call("/v1/tiktok/comments/import", e, { method: "POST", body: { account_id: "acc1", text: "x" } })).status, 400); // too short
+});
+
+test("report keys: daily date, weekly = Monday of the week, monthly = YYYY-MM", () => {
+  assert.equal(reportKey("daily", new Date("2026-12-02T10:00:00Z")), "2026-12-02");
+  assert.equal(reportKey("weekly", new Date("2026-12-02T10:00:00Z")), "2026-11-30"); // Wednesday -> Monday
+  assert.equal(reportKey("weekly", new Date("2026-12-06T23:00:00Z")), "2026-11-30"); // Sunday
+  assert.equal(reportKey("monthly", new Date("2026-12-02T10:00:00Z")), "2026-12");
+});
+
+test("automatic reports: generated once per period, approvals recorded, approved plan reaches the assistant", async () => {
+  const db = makeDb(), e = env(db);
+  seed(db, "acc1", "o1", [mk("a", 1, 1000, 100, 10, 5), mk("b", 2, 500, 5, 0, 0)]);
+  const wed = new Date("2026-12-02T10:00:00Z");
+  const first = await generateDueReports(e, wed);
+  assert.equal(first.created, 3);                                   // nothing existed yet -> all three periods
+  assert.equal((await generateDueReports(e, wed)).created, 0);      // idempotent
+  assert.equal((await generateDueReports(e, new Date("2026-12-03T10:00:00Z"))).created, 1); // next day: only daily (not Monday, not the 1st)
+  assert.equal((await generateDueReports(e, new Date("2026-12-07T10:00:00Z"))).created, 2); // Monday: daily + weekly
+  const list = await (await call("/v1/tiktok/reports", e)).json();
+  assert.equal(list.pending, 6); assert.equal(list.reports[0].status, "pending"); assert.ok(list.reports[0].headline.accounts === 1);
+  assert.ok(!JSON.stringify(list).includes("overview"));            // list stays light
+  const weekly = list.reports.find(r => r.period === "weekly");
+  const full = await (await call("/v1/tiktok/reports/" + weekly.id, e)).json();
+  assert.equal(full.report.overview.reports.length, 1);
+  assert.equal((await call("/v1/tiktok/reports/" + weekly.id + "/decision", e, { method: "POST", body: { decision: "maybe" } })).status, 400);
+  assert.equal((await call("/v1/tiktok/reports/nope", e)).status, 404);
+  const ok = await call("/v1/tiktok/reports/" + weekly.id + "/decision", e, { method: "POST", body: { decision: "approve", note: "تمام" } });
+  assert.equal((await ok.json()).status, "approved");
+  const row = db.sqlite.prepare("SELECT status, decision_note FROM tiktok_reports WHERE id = ?").get(weekly.id);
+  assert.equal(row.status, "approved"); assert.equal(row.decision_note, "تمام");
+  assert.equal(db.sqlite.prepare("SELECT COUNT(*) n FROM activity_log WHERE action = 'tiktok_report_approved'").get().n, 1);
+  const ai = await (await call("/v1/tiktok/ai-context", e)).json();
+  assert.match(ai.text, /الخطة الأسبوعية التي وافق عليها المدير/);
+  const manual = await (await call("/v1/tiktok/reports/generate", e, { method: "POST", body: { period: "daily" } })).json();
+  assert.equal(manual.created, false);                              // already exists for today? (today key differs) -> check below
+});
+
+test("scheduled run syncs (throttled) then generates; owners are isolated; no accounts -> no reports", async () => {
+  const db = makeDb(), e = env(db);
+  assert.equal((await generateDueReports(e, NOW)).created, 0);
+  assert.equal(await createReport(db, "owner@example.com", "daily", NOW), null);
+  seed(db, "acc1", "o1", [mk("a", 1, 100, 1, 0, 0)]);
+  db.sqlite.prepare("INSERT INTO tiktok_accounts (id, owner_email, open_id, display_name, scopes, status) VALUES ('x','other@x.com','o9','x','', 'connected')").run();
+  db.sqlite.prepare("UPDATE tiktok_accounts SET last_synced_at = CURRENT_TIMESTAMP").run();
+  const out = await runScheduledTikTok(e);
+  assert.ok(out.reports.created >= 3);
+  const owners = db.sqlite.prepare("SELECT DISTINCT owner_email FROM tiktok_reports").all().map(r => r.owner_email).sort();
+  assert.deepEqual(owners, ["other@x.com", "owner@example.com"]);
+  const mine = await (await call("/v1/tiktok/reports", e)).json();
+  assert.ok(mine.reports.every(r => r.headline.accounts === 1));
 });

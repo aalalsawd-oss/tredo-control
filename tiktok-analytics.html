@@ -52,6 +52,13 @@ form.inline{display:flex;gap:8px;flex-wrap:wrap;align-items:end}form.inline labe
   <div id="limits"></div>
 </section>
 
+<section class="card" id="inbox-card">
+  <div class="row between"><h2 id="inbox-title">التقارير التلقائية وصندوق الموافقات</h2>
+    <div class="row noprint"><button data-gen="daily">توليد يومي الآن</button><button data-gen="weekly">أسبوعي</button><button data-gen="monthly">شهري</button></div></div>
+  <div class="hint">يسحب النظام بيانات الحسابات تلقائياً (مرتين باليوم تقريباً) ويولّد تقريراً يومياً وأسبوعياً (الاثنين) وشهرياً (أول الشهر). تراجعها هنا وتوافق أو ترفض، وخطة الأسبوع الموافَق عليها يعتمدها مساعد TREDO.</div>
+  <div id="inbox" class="muted" style="margin-top:8px">…</div>
+  <div id="inbox-detail"></div>
+</section>
 <section class="card" id="overview-card"><h2>نظرة عامة على كل الحسابات</h2><div id="overview" class="muted">جاري التحميل…</div></section>
 <section class="card" id="compare-card"><h2>مقارنة الحسابات وترتيبها</h2><div id="compare" class="muted"></div></section>
 <section class="card"><h2>تقرير مستقل لكل حساب</h2><div id="reports" class="muted"></div></section>
@@ -254,7 +261,37 @@ $('c-import').addEventListener('click',async()=>{
 $('c-analyze').addEventListener('click',analyzeComments);
 $('c-account').addEventListener('change',analyzeComments);
 $('c-clear').addEventListener('click',async()=>{const id=$('c-account').value;if(!id||!confirm('حذف كل التعليقات المستوردة لهذا الحساب نهائياً؟'))return;try{const r=await api('/v1/tiktok/comments/clear',true,{account_id:id});$('c-note').textContent='حُذف '+r.deleted+' تعليق.';await analyzeComments()}catch(e){$('c-note').textContent=e.message}});
-load();
+
+/* ---- automatic reports + approvals ---- */
+const PNAME={daily:'يومي',weekly:'أسبوعي',monthly:'شهري'};
+const RST={pending:['بانتظار موافقتك','warn'],approved:['موافَق عليه','ok'],rejected:['مرفوض','bad']};
+async function loadInbox(){
+  try{
+    const r=await api('/v1/tiktok/reports');
+    $('inbox-title').innerHTML='التقارير التلقائية وصندوق الموافقات'+(r.pending?' <span class="pill warn">'+r.pending+' بانتظار موافقتك</span>':'');
+    $('inbox').innerHTML=r.reports.length?r.reports.map(x=>{const st=RST[x.status];const h=x.headline||{};
+      return '<div class="row between" style="padding:9px 0;border-top:1px solid var(--line)"><div style="min-width:220px"><b>تقرير '+PNAME[x.period]+'</b> <span class="muted" dir="ltr">'+esc(x.period_key)+'</span> '+pill(st[0],st[1])+
+      '<div class="hint">'+esc(when(x.generated_at))+' • '+(h.accounts||0)+' حساب • '+n(h.total_views)+' مشاهدة'+(h.best_account?' • الأفضل: '+esc(h.best_account):'')+(h.declining&&h.declining.length?' • تراجع: '+esc(h.declining.join('، ')):'')+(h.goals_total?' • أهداف '+h.goals_achieved+'/'+h.goals_total:'')+'</div>'+(x.decision_note?'<div class="hint">ملاحظتك: '+esc(x.decision_note)+'</div>':'')+'</div>'+
+      '<div class="row noprint"><button data-open="'+esc(x.id)+'">فتح</button>'+(x.status==='pending'?'<button class="primary" data-decide="approve" data-id="'+esc(x.id)+'">موافقة</button><button data-decide="reject" data-id="'+esc(x.id)+'">رفض</button>':'')+'</div></div>'}).join(''):'<div class="empty">لا توجد تقارير بعد. تُولَّد تلقائياً بعد أول مزامنة، أو اضغط «توليد» أعلاه.</div>';
+  }catch(e){$('inbox').innerHTML='<div class="notice badd">'+esc(e.message)+'</div>'}
+}
+async function openReport(id){
+  const box=$('inbox-detail');box.innerHTML='<div class="hint">جاري الفتح…</div>';
+  try{
+    const {report}=await api('/v1/tiktok/reports/'+encodeURIComponent(id));const o=report.overview;
+    box.innerHTML='<div class="notice okk" style="margin-top:12px"><b>تقرير '+PNAME[report.period]+' • '+esc(report.period_key)+'</b> — '+esc(when(report.generated_at))+'</div>'+o.reports.map(r=>'<div style="padding:10px 0;border-top:1px solid var(--line)"><b>'+esc(r.account.name)+'</b> <span class="muted">'+n(r.totals.views)+' مشاهدة • تفاعل '+pc(r.totals.engagement_rate)+' • '+(r.activity.videos_per_week==null?'—':r.activity.videos_per_week)+' فيديو/أسبوع</span>'+r.flags.map(f=>'<div class="notice '+(f.severity==='high'?'badd':'')+'">'+esc(f.text)+'</div>').join('')+'<div class="grid2"><div><h3>نقاط القوة</h3>'+list(r.insights.strengths)+'<h3>نقاط الضعف</h3>'+list(r.insights.weaknesses)+'</div><div><h3>الخطة المقترحة للأسبوع القادم (تحتاج موافقتك)</h3>'+list(r.insights.next_week)+'</div></div></div>').join('');
+    box.scrollIntoView({behavior:'smooth',block:'nearest'});
+  }catch(e){box.innerHTML='<div class="notice badd">'+esc(e.message)+'</div>'}
+}
+document.addEventListener('click',async e=>{
+  const g=e.target.closest('[data-gen]'),o=e.target.closest('[data-open]'),d=e.target.closest('[data-decide]');
+  try{
+    if(g){g.disabled=true;const r=await api('/v1/tiktok/reports/generate',true,{period:g.dataset.gen});say(r.created?'تم توليد التقرير وهو بانتظار موافقتك.':(r.note||'موجود أصلاً'),r.created?'okk':'');g.disabled=false;await loadInbox()}
+    if(o)await openReport(o.dataset.open);
+    if(d){const approve=d.dataset.decide==='approve';const note=prompt(approve?'ملاحظة للموافقة (اختياري):':'سبب الرفض (اختياري):','')||'';await api('/v1/tiktok/reports/'+encodeURIComponent(d.dataset.id)+'/decision',true,{decision:d.dataset.decide,note});say(approve?'تمت الموافقة. المساعد سيعتمد الخطة.':'تم الرفض.',approve?'okk':'');await loadInbox()}
+  }catch(err){say(err.message,'badd')}
+});
+load();loadInbox();
 })();
 </script>
 <script>(function(){if(window.parent===window)return;let last=0;function send(){const h=Math.ceil(document.documentElement.scrollHeight);if(Math.abs(h-last)<2)return;last=h;window.parent.postMessage({type:'tredo-frame-height',height:h},location.origin)}if('ResizeObserver' in window)new ResizeObserver(send).observe(document.body);window.addEventListener('load',send);send()})();</script>
